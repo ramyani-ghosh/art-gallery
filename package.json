@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/optimize-images.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "sharp": "^0.33.5",
     "vite": "^6.0.7"
   }
 }
