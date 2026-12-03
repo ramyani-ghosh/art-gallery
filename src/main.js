@@ -766,6 +766,13 @@ window.addEventListener('blur', () => keys.clear());
 const joy = { x: 0, y: 0 }; // -1..1; y is forward
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch', isTouch); // picks the touch or computer help text
+// Phones: start on the window side of Room 1 (just past the bench), facing the back
+// wall, so the first view is art (on a narrow portrait screen, facing the windows
+// shows nothing but glass)
+if (isTouch || window.innerWidth < 700) {
+  camera.position.set(roomCX(0), EYE_HEIGHT, -0.6);
+  yaw = Math.PI;
+}
 if (isTouch) {
   $('dpad').classList.add('hidden');
   $('joystick').classList.remove('hidden');
