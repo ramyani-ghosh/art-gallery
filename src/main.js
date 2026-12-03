@@ -749,7 +749,7 @@ function addRing(owner, kind) {
 function pickBench(e) {
   const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   clickRay.setFromCamera(ndc, camera);
-  const hit = clickRay.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object !== floorMarker);
+  const hit = clickRay.intersectObjects(scene.children, true).find((h) => (h.object.userData.isRing && h.object.visible) || !clickThrough(h.object)); // rings count as a click on what they mark
   return hit?.object.userData.bench ?? null;
 }
 
@@ -758,7 +758,7 @@ function pickBook(e) {
   const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   clickRay.setFromCamera(ndc, camera);
   // the nearest thing hit must be part of a podium (so walls and paintings block it)
-  const hit = clickRay.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object !== floorMarker);
+  const hit = clickRay.intersectObjects(scene.children, true).find((h) => (h.object.userData.isRing && h.object.visible) || !clickThrough(h.object)); // rings count as a click on what they mark
   return hit?.object.userData.podium ?? null;
 }
 
@@ -1097,10 +1097,15 @@ scene.add(floorMarker);
 el.addEventListener('pointerleave', () => (floorMarker.visible = false));
 
 // Where on the floor is the pointer? (null if it's on a wall, painting, etc., or too far)
+// Things a click passes straight through: sunlight and spotlight pools, soft
+// shadows, the floor marker and rings (see-through overlays, not solid objects)
+const clickThrough = (o) =>
+  !o.visible || o === floorMarker || o.userData.isRing || (o.material?.transparent && o.material.depthWrite === false);
+
 function pickFloor(e) {
   const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   clickRay.setFromCamera(ndc, camera);
-  const hit = clickRay.intersectObjects(scene.children, false)[0];
+  const hit = clickRay.intersectObjects(scene.children, false).find((h) => !clickThrough(h.object));
   if (!hit || hit.object !== floor || hit.distance > 30) return null;
   return isFree(hit.point.x, hit.point.z) ? hit.point : null;
 }
@@ -1109,7 +1114,7 @@ function pickFloor(e) {
 function clickedFloor(e) {
   const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   clickRay.setFromCamera(ndc, camera);
-  const hit = clickRay.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object !== floorMarker && !h.object.userData.isRing);
+  const hit = clickRay.intersectObjects(scene.children, true).find((h) => !clickThrough(h.object));
   return hit?.object === floor;
 }
 
