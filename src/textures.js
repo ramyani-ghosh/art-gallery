@@ -214,6 +214,40 @@ export function makePlaceholderPainting(seed) {
   return { texture: tex, aspect };
 }
 
+/**
+ * Spotlight body: wraps around the cylinder (v runs along its length, back → front).
+ * Slightly darker toward the back, a band of fine cooling ribs, and a faint
+ * powder-coat speckle, so the white cylinders show shading and form.
+ */
+export function makeFixtureTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 256; // y = along the body
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, c.height, 0, 0); // canvas bottom = back of the light
+  grad.addColorStop(0, '#c9c7c2');
+  grad.addColorStop(0.35, '#e6e4e0');
+  grad.addColorStop(1, '#f7f6f3');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, c.width, c.height);
+  // cooling ribs near the back
+  for (let y = c.height * 0.7; y < c.height * 0.95; y += 7) {
+    g.fillStyle = 'rgba(0,0,0,0.13)';
+    g.fillRect(0, y, c.width, 2);
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.fillRect(0, y + 2, c.width, 1);
+  }
+  // powder-coat speckle
+  const r = rng(41);
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = `rgba(0,0,0,${0.03 + r() * 0.05})`;
+    g.fillRect(r() * c.width, r() * c.height, 1, 1);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /** Soft oval of warm light, brightest a little above centre — a fake spotlight on the wall. */
 export function makeSpotPoolTexture() {
   const c = document.createElement('canvas');

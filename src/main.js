@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { rooms, artworks, roomSize, galleryInfo } from './artworks.js';
-import { makeSpotPoolTexture, makeWoodTexture, makePlasterTexture, makeFloorTexture, makeLightPoolTexture, makePlaceholderPainting, makePlaqueTexture, makeSoftShadowTexture } from './textures.js';
+import { makeFixtureTexture, makeSpotPoolTexture, makeWoodTexture, makePlasterTexture, makeFloorTexture, makeLightPoolTexture, makePlaceholderPainting, makePlaqueTexture, makeSoftShadowTexture } from './textures.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -354,6 +354,32 @@ function buildFrame(outerW, outerH, style) {
 }
 let frameCount = 0;
 
+// ── Ceiling track lights ─────────────────────────────────────
+// A slim dark track runs along the ceiling parallel to each hung wall, with one
+// row of three white spotlights per painting angled down at it (the source of its light pool).
+const TRACK_OUT = 1.8;   // how far the track sits from the wall
+const trackMat = new THREE.MeshStandardMaterial({ color: 0xf1f0ec, roughness: 0.55 }); // white, like the ceiling
+// Matte white with a little shading baked in (darker toward the back, fine cooling
+// ribs) so the cylinders read as solid objects rather than flat white shapes
+const fixtureTex = makeFixtureTexture();
+fixtureTex.anisotropy = maxAniso;
+const fixtureMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: fixtureTex, roughness: 0.6 });
+const fixtureRimMat = new THREE.MeshStandardMaterial({ color: 0x9a9893, roughness: 0.5 });
+const lensMat = new THREE.MeshBasicMaterial({ color: 0xfff1d6 }); // warm glow
+const fixtureBody = new THREE.CylinderGeometry(0.1, 0.1, 0.4, 24);
+fixtureBody.rotateX(Math.PI / 2); // point along +z so lookAt() aims it
+fixtureBody.translate(0, 0, 0.11);
+const fixtureLens = new THREE.CircleGeometry(0.085, 24);
+fixtureLens.translate(0, 0, 0.311);
+const fixtureStem = new THREE.CylinderGeometry(0.016, 0.016, 0.26, 8);
+const fixtureYoke = new THREE.SphereGeometry(0.045, 12, 8);
+// thin grey rim around the lens, and a slightly darker back cap
+const fixtureRim = new THREE.TorusGeometry(0.092, 0.009, 8, 28);
+fixtureRim.translate(0, 0, 0.308);
+const fixtureCap = new THREE.CircleGeometry(0.1, 24);
+fixtureCap.rotateY(Math.PI);
+fixtureCap.translate(0, 0, -0.09);
+
 // ── Build every room ─────────────────────────────────────────
 rooms.forEach((room, i) => {
   const cx = roomCX(i);
@@ -404,6 +430,27 @@ rooms.forEach((room, i) => {
 });
 
 // Share a room's paintings across its wall stretches in proportion to length
+function addTrack(wall, t0, t1) {
+  const len = Math.abs(t1 - t0);
+  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(len, 0.035, 0.045), trackMat), (t0 + t1) / 2, TRACK_OUT, H - 0.0175);
+}
+
+function addSpotFixture(wall, t, target) {
+  const [x, z] = wall.place(t, TRACK_OUT);
+  const stem = new THREE.Mesh(fixtureStem, trackMat);
+  stem.position.set(x, H - 0.13, z);
+  scene.add(stem);
+  const head = new THREE.Group();
+  head.position.set(x, H - 0.28, z);
+  head.add(new THREE.Mesh(fixtureYoke, trackMat));
+  head.add(new THREE.Mesh(fixtureBody, fixtureMat));
+  head.add(new THREE.Mesh(fixtureLens, lensMat));
+  head.add(new THREE.Mesh(fixtureRim, fixtureRimMat));
+  head.add(new THREE.Mesh(fixtureCap, fixtureRimMat));
+  head.lookAt(target);
+  scene.add(head);
+}
+
 function hangRoom(room, segments, bounds) {
   const list = room.artworks;
   if (!list.length) return;
@@ -433,18 +480,24 @@ function hangRoom(room, segments, bounds) {
     if (!counts[s]) return;
     const spacing = lens[s] / counts[s];
     const dir = Math.sign(seg.b - seg.a);
+    const ts = [];
     for (let k = 0; k < counts[s]; k++) {
       // The plaque sits to the right (+t), so shift the painting left by half the
       // (enlarged) plaque's footprint: the pair is centred and clears columns/doorways.
       const t = seg.a + dir * spacing * (k + 0.5) - PLAQUE_FOOTPRINT / 2;
       // leave room beside each piece for its plaque
       hangArtwork(list[n++], seg.wall, t, THREE.MathUtils.clamp(spacing - PLAQUE_FOOTPRINT - 0.5, 1.3, 2.4), 2.0, bounds);
+      ts.push(t);
     }
+    // one ceiling track over this stretch, a little longer than its paintings
+    addTrack(seg.wall, Math.min(...ts) - 0.7, Math.max(...ts) + 0.7);
   });
 }
 
 function hangArtwork(art, wall, t, maxW, maxH, bounds) {
   const group = addOnWall(wall, new THREE.Group(), t, 0, HANG_HEIGHT); // group's z=0 is the wall surface
+  // a row of three spotlights over each painting, all aimed at it
+  for (const dt of [-0.45, 0, 0.45]) addSpotFixture(wall, t + dt, group.position);
 
   // Pool of light on the wall above/around the piece (a cheap stand-in for a spotlight)
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.4), spotPoolMat);
@@ -903,6 +956,12 @@ $('gallery-title').textContent = galleryInfo.title;
 $('info-title').textContent = galleryInfo.title;
 $('info-artist').textContent = galleryInfo.artist ? `Works by ${galleryInfo.artist}` : '';
 $('info-about').textContent = galleryInfo.about || '';
+if (galleryInfo.instagram) {
+  const handle = galleryInfo.instagram.replace(/^@/, '');
+  $('info-instagram').href = `https://www.instagram.com/${encodeURIComponent(handle)}/`;
+  $('info-instagram').textContent = `@${handle}`;
+  $('info-follow').classList.remove('hidden');
+}
 $('info-count').textContent = `${artworks.length} works on view` + (N > 1 ? ` across ${N} rooms` : '');
 
 $('enter').addEventListener('click', () => $('overlay').classList.add('hidden'));

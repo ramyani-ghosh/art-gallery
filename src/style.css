@@ -64,6 +64,8 @@ button { font: inherit; color: inherit; }
 #panel h2 { font-family: Georgia, serif; font-weight: normal; font-size: 1.6rem; margin: 0 0 0.5rem; }
 #panel p { line-height: 1.55; }
 #panel .muted { color: #77756f; font-size: 0.9rem; }
+#panel a { color: #1d1d1b; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(0,0,0,0.3); }
+#panel a:hover { text-decoration-color: currentColor; }
 #panel-close {
   position: absolute; top: 10px; right: 12px; width: 36px; height: 36px; border: none; background: none;
   font-size: 1.6rem; line-height: 1; cursor: pointer; color: #77756f; border-radius: 50%;
