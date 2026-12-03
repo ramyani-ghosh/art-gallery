@@ -1,86 +1,164 @@
-[
-  {
-    "file": "A trip.jpg",
-    "title": "A Trip",
-    "year": "2020",
-    "medium": "Acrylics on Canvas"
-  },
-  {
-    "file": "Bridge over calm waters.jpg",
-    "title": "Bridge Over Calm Waters",
-    "year": "2020",
-    "medium": "Watercolor"
-  },
-  {
-    "file": "Durga.jpg",
-    "title": "Durga",
-    "year": "2019",
-    "medium": "Poster Colors"
-  },
-  {
-    "file": "Everybody needs a friend- even a tree.jpg",
-    "title": "Everybody Needs a Friend- Even a Tree",
-    "year": "2021",
-    "medium": "Oil on Canvas"
-  },
-  {
-    "file": "Georgia.jpg",
-    "title": "Georgia",
-    "year": "2022",
-    "medium": "Acrylics on Paper"
-  },
-  {
-    "file": "Kolkata.jpg",
-    "title": "Kolkata",
-    "year": "2021",
-    "medium": "Acrylics on Canvas"
-  },
-  {
-    "file": "Lush.jpg",
-    "title": "Lush",
-    "year": "2025",
-    "medium": "Acrylics on Canvas"
-  },
-  {
-    "file": "Muscat.jpg",
-    "title": "Muscat",
-    "year": "2021",
-    "medium": "Acrylics on Canvas"
-  },
-  {
-    "file": "Overcast.jpg",
-    "title": "Overcast",
-    "year": "2018",
-    "medium": "Watercolor"
-  },
-  {
-    "file": "Purple skies.jpg",
-    "title": "Purple Skies",
-    "year": "2019",
-    "medium": "Acrylics on Canvas"
-  },
-  {
-    "file": "Quarantine.jpg",
-    "title": "Quarantine",
-    "year": "2020",
-    "medium": "Watercolor"
-  },
-  {
-    "file": "Solitude.jpg",
-    "title": "Solitude",
-    "year": "2024",
-    "medium": "Acrylics on Canvas"
-  },
-  {
-    "file": "Varanasi.jpg",
-    "title": "Varanasi",
-    "year": "2021",
-    "medium": "Watercolor"
-  },
-  {
-    "file": "When life gives you lemonade.jpg",
-    "title": "When Life Gives You Lemonade",
-    "year": "2018",
-    "medium": "Acrylics on Canvas"
-  }
-]
+{
+  "Room 1": [
+    {
+      "file": "Everybody needs a friend- even a tree.jpg",
+      "title": "Happy Accidents",
+      "year": "2021",
+      "medium": "Oil on Canvas"
+    },
+    {
+      "file": "Kolkata.jpg",
+      "title": "Kolkata",
+      "year": "2021",
+      "medium": "Acrylics on Canvas"
+    },
+    {
+      "file": "Lush.jpg",
+      "title": "Lush",
+      "year": "2025",
+      "medium": "Acrylics on Canvas"
+    },
+    {
+      "file": "Muscat.jpg",
+      "title": "Muscat",
+      "year": "2021",
+      "medium": "Acrylics on Canvas"
+    },
+    {
+      "file": "Purple skies.jpg",
+      "title": "Purple Skies",
+      "year": "2019",
+      "medium": "Acrylics on Canvas"
+    },
+    {
+      "file": "Solitude.jpg",
+      "title": "Solitude",
+      "year": "2024",
+      "medium": "Acrylics on Canvas"
+    },
+    {
+      "file": "Bucolic.png",
+      "title": "Bucolic",
+      "year": "2025",
+      "medium": "Acrylics on Canvas"
+    },
+    {
+      "file": "Circle of Life.png",
+      "title": "Circle of Life",
+      "year": "2021",
+      "medium": "Acrylics on Canvas"
+    }
+  ],
+  "Room 2": [
+    {
+      "file": "Georgia.jpg",
+      "title": "Georgia",
+      "year": "2022",
+      "medium": "Acrylics on Paper"
+    },
+    {
+      "file": "Tigers.png",
+      "title": "Tigers",
+      "year": "2020",
+      "medium": "Acrylics on Paper"
+    },
+    {
+      "file": "blue footed booby.png",
+      "title": "Blue Footed Booby",
+      "year": "2021",
+      "medium": "Acrylics on Paper"
+    },
+    {
+      "file": "Monstera.png",
+      "title": "Monstera",
+      "year": "2021",
+      "medium": "Acrylics on Paper"
+    },
+    {
+      "file": "Cravings.png",
+      "title": "Cravings",
+      "year": "2020",
+      "medium": "Acrylics on Paper"
+    },
+    {
+      "file": "Buddha.png",
+      "title": "Buddha",
+      "year": "2020",
+      "medium": "Acrylics on Paper"
+    },
+    {
+      "file": "When life gives you lemonade.jpg",
+      "title": "When Life Gives You Lemons",
+      "year": "2018",
+      "medium": "Acrylics on Canvas"
+    },
+    {
+      "file": "Fresh Avocado.png",
+      "title": "Fresh Avocado",
+      "year": "2023",
+      "medium": "Acrylics on Canvas"
+    },
+    {
+      "file": "When Life gives you lemons 2.png",
+      "title": "When Life Gives You Lemons 2",
+      "year": "2023",
+      "medium": "Acrylics on Canvas"
+    }
+  ],
+  "Room 3": [
+    {
+      "file": "A trip.jpg",
+      "title": "A Trip",
+      "year": "2020",
+      "medium": "Watercolor"
+    },
+    {
+      "file": "Durga.jpg",
+      "title": "Durga",
+      "year": "2019",
+      "medium": "Watercolor"
+    },
+    {
+      "file": "Bridge over calm waters.jpg",
+      "title": "Bridge Over Calm Waters",
+      "year": "2020",
+      "medium": "Watercolor"
+    },
+    {
+      "file": "Overcast.jpg",
+      "title": "Overcast",
+      "year": "2018",
+      "medium": "Watercolor"
+    },
+    {
+      "file": "Quarantine.jpg",
+      "title": "Quarantine",
+      "year": "2020",
+      "medium": "Watercolor"
+    },
+    {
+      "file": "Varanasi.jpg",
+      "title": "Varanasi",
+      "year": "2021",
+      "medium": "Watercolor"
+    },
+    {
+      "file": "nyc.png",
+      "title": "NYC",
+      "year": "2025",
+      "medium": "Watercolor"
+    },
+    {
+      "file": "Untitled 1.png",
+      "title": "Untitled 1",
+      "year": "2019",
+      "medium": "Watercolor"
+    },
+    {
+      "file": "Fly away.png",
+      "title": "Fly Away",
+      "year": "2020",
+      "medium": "Watercolor"
+    }
+  ]
+}

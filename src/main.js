@@ -1,22 +1,40 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import { artworks, room, galleryInfo } from './artworks.js';
-import { makePlasterTexture, makeFloorTexture, makeLightPoolTexture, makePlaceholderPainting, makePlaqueTexture, makeSoftShadowTexture } from './textures.js';
+import { rooms, artworks, roomSize, galleryInfo } from './artworks.js';
+import { makeSpotPoolTexture, makeWoodTexture, makeEdgeShadowTexture, makePlasterTexture, makeFloorTexture, makeLightPoolTexture, makePlaceholderPainting, makePlaqueTexture, makeSoftShadowTexture } from './textures.js';
 
-const { width: W, depth: D, height: H } = room;
+const { width: MIN_RW, depth: RD, height: H } = roomSize;
+const N = rooms.length;
+const WALL_T = 0.3;                 // thickness of the walls between rooms
+const DOOR_W = 2.4, DOOR_H = 3.3;   // doorway size
+const SPACE_PER_PAINTING = 3.6;     // metres of wall each painting (+ plaque) gets
+
+// Each room is at least MIN_RW wide, and grows so its paintings aren't crowded.
+const DOOR_SEG = RD / 2 - (DOOR_W / 2 + 0.35) - 0.4; // usable wall beside a doorway
+const RWs = rooms.map((room, i) => {
+  const side = (isOuter) => (isOuter ? RD - 0.8 : 2 * DOOR_SEG);
+  const sides = side(i === 0) + side(i === N - 1);
+  const needed = room.artworks.length * SPACE_PER_PAINTING - sides + 1.6; // south wall
+  return Math.max(MIN_RW, Math.ceil(needed));
+});
 const EYE_HEIGHT = 1.65;
 const HANG_HEIGHT = 1.6; // center of each artwork
 const WALL_MARGIN = 0.7; // how close you can walk to a wall
 
+// Rooms sit side by side along x. Room i's center:
+const roomCX = (i) => RWs.slice(0, i).reduce((x, w) => x + w + WALL_T, 0) + RWs[i] / 2 - RWs[0] / 2;
+const TOTAL_W = RWs.reduce((a, b) => a + b, 0) + (N - 1) * WALL_T;
+const MID_X = -RWs[0] / 2 + TOTAL_W / 2;
+
 // ── Renderer, scene, camera ──────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // sharp enough, much cheaper on retina screens
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.92;
+renderer.toneMappingExposure = 1.1; // +20%
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false; // nothing moves, so draw shadows once (see end of file)
 document.body.appendChild(renderer.domElement);
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
@@ -26,57 +44,62 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.3;
 
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 100);
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 150);
 camera.rotation.order = 'YXZ'; // yaw, then pitch
-camera.position.set(0, EYE_HEIGHT, D / 2 - 2.5);
+camera.position.set(roomCX(0), EYE_HEIGHT, RD / 2 - 1.5);
 
 // ── Materials ────────────────────────────────────────────────
-// Walls: white plaster. Each wall gets its own copy of the texture so the
-// pattern stays the same size (about 3 m per tile) on long and short walls.
+// Walls: white plaster. Each surface gets its own copy of the texture so the
+// pattern stays the same size (about 3 m per tile) whatever its size.
 const plasterTex = makePlasterTexture();
 function makeWallMat(len, height) {
   const map = plasterTex.clone();
   map.repeat.set(len / 3, height / 3);
   map.anisotropy = maxAniso;
   map.needsUpdate = true;
-  return new THREE.MeshStandardMaterial({ color: 0xffffff, map, bumpMap: map, bumpScale: 1.2, roughness: 0.92 });
+  // A little self-glow lifts the walls to a clean white without blowing out the floor
+  return new THREE.MeshStandardMaterial({
+    color: 0xfffaf2, map, bumpMap: map, bumpScale: 0.35, roughness: 0.8, // warm white, soft sheen
+    emissive: 0xfff4e6, emissiveMap: map, emissiveIntensity: 0.22,
+  });
 }
 const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8f7f3, roughness: 0.9 });
+// Columns + beams: a shade warmer than the walls so their edges read
+// Same warm white as the walls, but lit up a little more so it stands out
+const structureMat = new THREE.MeshStandardMaterial({ color: 0xfffaf2, roughness: 0.8, emissive: 0xfff4e6, emissiveIntensity: 0.42 });
+// Soft shadow strips (dark at one edge, fading out) used around columns and beams
+const edgeShadowMat = new THREE.MeshBasicMaterial({
+  map: makeEdgeShadowTexture(), transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide,
+});
 const shadowLineMat = new THREE.MeshStandardMaterial({ color: 0xbdbab2, roughness: 1 });
 const brassMat = new THREE.MeshStandardMaterial({ color: 0xb8955e, metalness: 0.4, roughness: 0.45 });
 
-// ── Room shell ───────────────────────────────────────────────
+// ── Floor + ceiling (one piece spanning every room) ──────────
 const floorTex = makeFloorTexture();
-floorTex.repeat.set(W / 6, D / 6);
+floorTex.repeat.set(TOTAL_W / 2.4, RD / 2.4); // texture = 2.4 m of floor
 floorTex.anisotropy = maxAniso;
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(W, D),
-  new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.35 })
-);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(TOTAL_W, RD), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.42 }));
 floor.rotation.x = -Math.PI / 2;
+floor.position.x = MID_X;
 floor.receiveShadow = true;
 scene.add(floor);
 
-const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ color: 0xf7f6f2, roughness: 1 }));
+const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(TOTAL_W, RD), new THREE.MeshStandardMaterial({ color: 0xf7f6f2, roughness: 1, emissive: 0xffffff, emissiveIntensity: 0.15 }));
 ceiling.rotation.x = Math.PI / 2;
-ceiling.position.y = H;
+ceiling.position.set(MID_X, H, 0);
 scene.add(ceiling);
 
-// Ceiling beams across the room
-for (let i = 1; i < 4; i++) {
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(W, 0.4, 0.45), trimMat);
-  beam.position.set(0, H - 0.2, -D / 2 + (i * D) / 4);
-  scene.add(beam);
+// ── Walls ────────────────────────────────────────────────────
+// A wall face is described by its center, length and inward normal (nx, nz).
+// `place(t, o)` → world [x, z] for a point `t` along the face, `o` out from it.
+// (+t is to your right when you stand facing the wall.)
+function wallFace(cx, cz, len, nx, nz) {
+  return {
+    cx, cz, len, nx, nz,
+    rotY: Math.atan2(nx, nz),
+    place: (t, o) => [cx + nz * t + nx * o, cz - nx * t + nz * o],
+  };
 }
-
-// Each wall: which way it faces, its length, and whether it holds windows.
-// `place(t, o)` → world [x, z] for a point `t` along the wall, `o` out from it.
-const walls = [
-  { len: W, rotY: 0,            place: (t, o) => [t, -D / 2 + o], windows: true }, // far wall
-  { len: D, rotY: -Math.PI / 2, place: (t, o) => [W / 2 - o, t] },                 // right
-  { len: W, rotY: Math.PI,      place: (t, o) => [-t, D / 2 - o] },                // behind you at start
-  { len: D, rotY: Math.PI / 2,  place: (t, o) => [-W / 2 + o, -t] },               // left
-];
 
 function addOnWall(wall, mesh, t, out, y) {
   const [x, z] = wall.place(t, out);
@@ -86,75 +109,120 @@ function addOnWall(wall, mesh, t, out, y) {
   return mesh;
 }
 
-for (const wall of walls) {
-  addOnWall(wall, new THREE.Mesh(new THREE.PlaneGeometry(wall.len, H), makeWallMat(wall.len, H)), 0, 0, H / 2);
-  // skirting, a thin dado line, and a cornice line near the top
-  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(wall.len, 0.14, 0.03), trimMat), 0, 0.015, 0.07);
-  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(wall.len, 0.025, 0.02), shadowLineMat), 0, 0.01, 0.95);
-  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(wall.len, 0.06, 0.06), trimMat), 0, 0.03, H - 0.55);
+// Skirting, a thin dado line and a cornice line along part of a wall face
+function addTrim(wall, t0, t1, { cornice = true } = {}) {
+  const len = t1 - t0, mid = (t0 + t1) / 2;
+  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 0.03), trimMat), mid, 0.015, 0.07);
+  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(len, 0.025, 0.02), shadowLineMat), mid, 0.01, 0.95);
+  if (cornice) addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, 0.06), trimMat), mid, 0.03, H - 0.55);
 }
 
+// A plain flat wall face
+function addPlainWall(wall) {
+  addOnWall(wall, new THREE.Mesh(new THREE.PlaneGeometry(wall.len, H), makeWallMat(wall.len, H)), 0, 0, H / 2);
+  addTrim(wall, -wall.len / 2, wall.len / 2);
+}
+
+const COL_W = 0.55, COL_D = 0.3;
 function addPilaster(wall, t) {
-  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(0.5, H, 0.22), trimMat), t, 0.11, H / 2);
+  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(COL_W, H, COL_D), structureMat), t, COL_D / 2, H / 2);
+  // shadow on the wall either side of the column
+  const SW = 0.5;
+  for (const side of [-1, 1]) {
+    const strip = addOnWall(wall, new THREE.Mesh(new THREE.PlaneGeometry(SW, H), edgeShadowMat), t + side * (COL_W / 2 + SW / 2), 0.004, H / 2);
+    if (side < 0) strip.rotateY(Math.PI); // dark edge always against the column
+  }
+}
+
+// A thick wall between two rooms with a doorway in the middle. Returns its two faces.
+function addDoorwayWall(xMid) {
+  const sideLen = (RD - DOOR_W) / 2;
+  const box = (w, h, d, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), makeWallMat(Math.max(w, d), h));
+    m.position.set(x, y, z);
+    scene.add(m);
+  };
+  box(WALL_T, H, sideLen, xMid, H / 2, -(DOOR_W / 2 + sideLen / 2));
+  box(WALL_T, H, sideLen, xMid, H / 2, DOOR_W / 2 + sideLen / 2);
+  box(WALL_T, H - DOOR_H, DOOR_W, xMid, (H + DOOR_H) / 2, 0); // above the door
+
+  const faces = [wallFace(xMid - WALL_T / 2, 0, RD, -1, 0), wallFace(xMid + WALL_T / 2, 0, RD, 1, 0)];
+  for (const f of faces) {
+    // trim on both sides of the opening, plus a slim casing around it
+    addTrim(f, -RD / 2, -DOOR_W / 2, { cornice: false });
+    addTrim(f, DOOR_W / 2, RD / 2, { cornice: false });
+    addOnWall(f, new THREE.Mesh(new THREE.BoxGeometry(RD, 0.06, 0.06), trimMat), 0, 0.03, H - 0.55);
+    for (const side of [-1, 1]) {
+      addOnWall(f, new THREE.Mesh(new THREE.BoxGeometry(0.09, DOOR_H + 0.09, 0.025), trimMat), side * (DOOR_W / 2 + 0.045), 0.012, (DOOR_H + 0.09) / 2);
+    }
+    addOnWall(f, new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.18, 0.09, 0.025), trimMat), 0, 0.012, DOOR_H + 0.045);
+  }
+  return faces;
 }
 
 // ── Windows + daylight ───────────────────────────────────────
-RectAreaLightUniformsLib.init();
-const windowWall = walls[0];
-const WINDOW_COUNT = 5;
 const WIN_W = 1.7, WIN_BOTTOM = 0.5, WIN_TOP = H - 0.75, WIN_H = WIN_TOP - WIN_BOTTOM;
 const glassMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-const poolTex = makeLightPoolTexture();
 const poolMat = new THREE.MeshBasicMaterial({
-  map: poolTex, color: 0xfff3dc, transparent: true, opacity: 0.3,
+  map: makeLightPoolTexture(), color: 0xfff3dc, transparent: true, opacity: 0.3,
   blending: THREE.AdditiveBlending, depthWrite: false,
 });
 
-const winSpacing = windowWall.len / WINDOW_COUNT;
-for (let i = 0; i < WINDOW_COUNT; i++) {
-  const t = -windowWall.len / 2 + winSpacing * (i + 0.5);
-  const yMid = WIN_BOTTOM + WIN_H / 2;
-  // bright glass
-  addOnWall(windowWall, new THREE.Mesh(new THREE.PlaneGeometry(WIN_W, WIN_H), glassMat), t, 0.005, yMid);
-  // brass frame + mullions
-  const bar = (w, h, dx, y) => addOnWall(windowWall, new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), brassMat), t + dx, 0.02, y);
-  bar(0.05, WIN_H, 0, yMid);
-  bar(0.06, WIN_H + 0.06, -WIN_W / 2, yMid);
-  bar(0.06, WIN_H + 0.06, WIN_W / 2, yMid);
-  for (let k = 0; k <= 4; k++) bar(WIN_W, 0.05, 0, WIN_BOTTOM + (k * WIN_H) / 4);
-  // patch of sunlight on the floor in front of it
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(WIN_W * 1.3, 4.5), poolMat);
-  pool.rotation.x = -Math.PI / 2;
-  const [px, pz] = windowWall.place(t + 0.6, 2.4);
-  pool.position.set(px, 0.006, pz);
-  scene.add(pool);
-  if (i > 0) addPilaster(windowWall, t - winSpacing / 2);
+// Returns any stretches of this wall left free for paintings.
+function addWindows(wall, solidMiddle = 0) {
+  // an even number, so the column sits between the middle two
+  const count = Math.max(2, 2 * Math.round(wall.len / 7));
+  const spacing = wall.len / count;
+  const tAt = (i) => -wall.len / 2 + spacing * (i + 0.5);
+  // the middle `solidMiddle` windows become plain wall
+  const solid = Math.min(solidMiddle - (solidMiddle % 2), count);
+  const lo = count / 2 - solid / 2, hi = count / 2 + solid / 2 - 1;
+  const artSegs = [];
+  if (solid > 0) {
+    const col = 0.4, corner = 0.4;
+    const left = lo > 0 ? tAt(lo - 1) + WIN_W / 2 + 0.3 : -wall.len / 2 + corner;
+    const right = hi < count - 1 ? tAt(hi + 1) - WIN_W / 2 - 0.3 : wall.len / 2 - corner;
+    artSegs.push({ wall, a: right, b: col }, { wall, a: -col, b: left }); // right-to-left, like the others
+  }
+  for (let i = 0; i < count; i++) {
+    if (i >= lo && i <= hi) continue;
+    const t = tAt(i);
+    const yMid = WIN_BOTTOM + WIN_H / 2;
+    addOnWall(wall, new THREE.Mesh(new THREE.PlaneGeometry(WIN_W, WIN_H), glassMat), t, 0.005, yMid);
+    const bar = (w, h, dx, y) => addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), brassMat), t + dx, 0.02, y);
+    bar(0.05, WIN_H, 0, yMid);
+    bar(0.06, WIN_H + 0.06, -WIN_W / 2, yMid);
+    bar(0.06, WIN_H + 0.06, WIN_W / 2, yMid);
+    for (let k = 0; k <= 4; k++) bar(WIN_W, 0.05, 0, WIN_BOTTOM + (k * WIN_H) / 4);
+    // patch of sunlight on the floor in front of it
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(WIN_W * 1.3, 4.5), poolMat);
+    pool.rotation.x = -Math.PI / 2;
+    const [px, pz] = wall.place(t + 0.6, 2.4);
+    pool.position.set(px, 0.006, pz);
+    scene.add(pool);
+  }
+  return artSegs;
 }
 
-// Soft light pouring in from the whole window wall
-const windowLight = new THREE.RectAreaLight(0xfff8ee, 0.9, W * 0.85, WIN_H);
-windowLight.position.set(0, WIN_BOTTOM + WIN_H / 2, -D / 2 + 0.1);
-windowLight.lookAt(0, WIN_BOTTOM + WIN_H / 2, 0);
-scene.add(windowLight);
-
-// Sun coming in through the windows (casts the bench shadow)
-const sun = new THREE.DirectionalLight(0xfff1dd, 0.9);
-sun.position.set(-5, 7, -D / 2 - 4);
+// Sun coming in through the windows (casts the bench shadows)
+const sun = new THREE.DirectionalLight(0xfff1dd, 1.05);
+sun.position.set(MID_X - 5, 7, -RD / 2 - 4);
+sun.target.position.set(MID_X, 0, 0);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -W / 2, right: W / 2, top: D / 2, bottom: -D / 2, near: 1, far: 40 });
+Object.assign(sun.shadow.camera, { left: -TOTAL_W / 2 - 2, right: TOTAL_W / 2 + 2, top: RD / 2 + 2, bottom: -RD / 2 - 2, near: 1, far: 60 });
 sun.shadow.bias = -0.0005;
 sun.shadow.radius = 4;
-scene.add(sun);
+scene.add(sun, sun.target);
 
 // General sky light so nothing goes too dark
-scene.add(new THREE.HemisphereLight(0xffffff, 0xd6d2ca, 0.8));
+scene.add(new THREE.HemisphereLight(0xfffaf2, 0xd9cdb8, 1.25));
 
 // ── Benches ──────────────────────────────────────────────────
 const benchSeatMat = new THREE.MeshStandardMaterial({ color: 0xf5f4f0, roughness: 0.7 });
 const benchLegMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.5 });
 const benchBoxes = [];
-function addBench(x, z, rotY = 0) {
+function addBench(x, z) {
   const bench = new THREE.Group();
   const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.6), benchSeatMat);
   seat.position.y = 0.42;
@@ -166,33 +234,34 @@ function addBench(x, z, rotY = 0) {
   }
   bench.traverse((m) => (m.castShadow = true));
   bench.position.set(x, 0, z);
-  bench.rotation.y = rotY;
   scene.add(bench);
-  const hx = (rotY ? 0.3 : 1.2) + 0.35, hz = (rotY ? 1.2 : 0.3) + 0.35;
-  benchBoxes.push(new THREE.Box2(new THREE.Vector2(x - hx, z - hz), new THREE.Vector2(x + hx, z + hz)));
-}
-addBench(-3.5, 0);
-addBench(3.5, 0);
-
-// ── Hanging the artwork ──────────────────────────────────────
-// Art goes on every wall except the window wall, split by wall length.
-const artWalls = walls.filter((w) => !w.windows);
-const totalLen = artWalls.reduce((a, w) => a + w.len, 0);
-const perWall = artWalls.map((w) => Math.round((artworks.length * w.len) / totalLen));
-let diff = artworks.length - perWall.reduce((a, b) => a + b, 0);
-for (let i = 0; diff !== 0; i = (i + 1) % perWall.length) {
-  if (diff > 0) { perWall[i]++; diff--; } else if (perWall[i] > 0) { perWall[i]--; diff++; }
+  benchBoxes.push(new THREE.Box2(new THREE.Vector2(x - 1.55, z - 0.65), new THREE.Vector2(x + 1.55, z + 0.65)));
 }
 
+// ── Where you're allowed to walk ─────────────────────────────
+// Inside any room (keeping off the walls) or through a doorway.
+const walkable = [];
+const doorXs = []; // x of each doorway wall, for routing click-to-walk through doors
+const _v2 = new THREE.Vector2();
+const isFree = (x, z) =>
+  walkable.some((r) => r.containsPoint(_v2.set(x, z))) && !benchBoxes.some((b) => b.containsPoint(_v2.set(x, z)));
+const insetRect = (x0, x1, z0, z1, m) => new THREE.Box2(new THREE.Vector2(x0 + m, z0 + m), new THREE.Vector2(x1 - m, z1 - m));
+
+// ── Painting + plaque settings ───────────────────────────────
 const textureLoader = new THREE.TextureLoader();
-const artMeshes = []; // used for "what am I looking at?" raycasts
 const clickables = []; // paintings + plaques you can click to walk up to
-const PLAQUE_W = 0.36, PLAQUE_H = 0.27, PLAQUE_D = 0.006, PLAQUE_GAP = 0.2, PLAQUE_Y = 1.35;
+const plaques = [];    // so they can grow in viewing mode
+const PLAQUE_W = 0.36, PLAQUE_H = 0.27, PLAQUE_D = 0.006, PLAQUE_GAP = 0.34, PLAQUE_Y = 1.35;
+const PLAQUE_ZOOM = 1.9; // how much a plaque grows when you click its painting
+const PLAQUE_FOOTPRINT = PLAQUE_GAP + PLAQUE_W * PLAQUE_ZOOM; // wall space the plaque needs
 const plaqueCoreMat = new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.6 }); // dark edge, like the real thing
 const CANVAS_DEPTH = 0.045; // stretched canvas thickness
-const CANVAS_STANDOFF = 0.012; // gap between the canvas back and the wall
+const CANVAS_STANDOFF = 0.03; // gap between the canvas back and the wall (shadow + trim fit behind)
 const canvasEdgeMat = new THREE.MeshStandardMaterial({ color: 0xf7f5ef, roughness: 0.95 });
 const canvasShadowTex = makeSoftShadowTexture();
+const spotPoolMat = new THREE.MeshBasicMaterial({
+  map: makeSpotPoolTexture(), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false,
+});
 const ARTIST = galleryInfo.artist || '';
 // Plaque text is drawn onto a texture, so wait for the web font first (max 3 s)
 const fontsReady = Promise.race([
@@ -200,61 +269,256 @@ const fontsReady = Promise.race([
   new Promise((r) => setTimeout(r, 3000)),
 ]).catch(() => {});
 
-let artIndex = 0;
-artWalls.forEach((wall, w) => {
-  const count = perWall[w];
-  const spacing = wall.len / Math.max(count, 1);
-  for (let k = 0; k < count; k++) {
-    const t = -wall.len / 2 + spacing * (k + 0.5);
-    // leave room beside each piece for its plaque
-    hangArtwork(artworks[artIndex++], wall, t, Math.min(spacing * 0.55, 2.4), 2.0);
-    if (k > 0) addPilaster(wall, t - spacing / 2);
+// ── Wooden frames (watercolours only) ───────────────────────
+// Watercolours are framed; everything else hangs as a stretched canvas.
+// Set "frame": true/false on an entry in artworks.json to override.
+const isFramed = (art) => art.frame ?? /water ?colou?r/i.test(art.medium || '');
+
+const woodMat = (tone, seed) => {
+  const map = makeWoodTexture(tone, seed);
+  map.repeat.set(1 / 0.6, 1 / 0.6); // one texture tile per 60 cm of moulding
+  map.anisotropy = maxAniso;
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.55 });
+};
+const WOODS = {
+  oak: woodMat('oak', 1),
+  walnut: woodMat('walnut', 2),
+  honey: woodMat('honey', 3),
+  mahogany: woodMat('mahogany', 4),
+};
+const giltMat = new THREE.MeshStandardMaterial({ color: 0xcaa560, metalness: 0.75, roughness: 0.35 });
+const matBoardMat = new THREE.MeshStandardMaterial({ color: 0xf6f1e6, roughness: 0.95 });
+const frameBackMat = new THREE.MeshStandardMaterial({ color: 0x2a2520, roughness: 1 });
+const MAT_W = 0.07;          // cream mat border around the paper
+const FRAME_STANDOFF = 0.03;
+
+// Each style is a stack of rounded rings (outermost first). `inset` is how far in
+// from the frame's outer edge a ring starts, `band` its width, `depth` how far it
+// stands out, `bevel` how rounded its edges are.
+const FRAME_STYLES = [
+  { wood: 'oak', width: 0.035, rings: [ // slim rounded oak
+    { inset: 0, band: 0.035, depth: 0.035, bevel: 0.01 },
+    { inset: 0.022, band: 0.013, depth: 0.042, bevel: 0.005 },
+  ] },
+  { wood: 'walnut', width: 0.025, rings: [ // very slim walnut with a gilt lip
+    { inset: 0, band: 0.025, depth: 0.035, bevel: 0.007 },
+    { inset: 0.018, band: 0.007, depth: 0.04, bevel: 0.003, gilt: true },
+  ] },
+  { wood: 'honey', width: 0.045, rings: [ // honey wood, rounded centre, gilt inner edge
+    { inset: 0, band: 0.045, depth: 0.03, bevel: 0.008 },
+    { inset: 0.01, band: 0.026, depth: 0.045, bevel: 0.011 },
+    { inset: 0.036, band: 0.009, depth: 0.038, bevel: 0.004, gilt: true },
+  ] },
+  { wood: 'mahogany', width: 0.04, rings: [ // slim stepped mahogany
+    { inset: 0, band: 0.04, depth: 0.03, bevel: 0.006 },
+    { inset: 0.012, band: 0.028, depth: 0.04, bevel: 0.006 },
+    { inset: 0.026, band: 0.014, depth: 0.05, bevel: 0.006 },
+  ] },
+];
+
+// One mitered side of a ring: a trapezoid (outer edge L long) extruded with rounded edges.
+// Built with its length along x so the wood grain runs along the moulding.
+function framePiece(L, band, depth, bevel, material) {
+  const bs = bevel * 0.9;
+  const s = new THREE.Shape();
+  s.moveTo(-L / 2 + 2.414 * bs, bs);
+  s.lineTo(L / 2 - 2.414 * bs, bs);
+  s.lineTo(L / 2 - band - 0.414 * bs, band - bs);
+  s.lineTo(-L / 2 + band + 0.414 * bs, band - bs);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth: Math.max(depth - 2 * bevel, 0.001),
+    bevelEnabled: true, bevelThickness: bevel, bevelSize: bs, bevelSegments: 5, curveSegments: 1,
+  });
+  g.translate(0, 0, bevel);
+  const m = new THREE.Mesh(g, material);
+  m.castShadow = false;
+  return m;
+}
+
+function buildFrame(outerW, outerH, style) {
+  const frame = new THREE.Group();
+  for (const r of style.rings) {
+    const w = outerW - 2 * r.inset, h = outerH - 2 * r.inset;
+    const mat = r.gilt ? giltMat : WOODS[style.wood];
+    for (const [L, x, y, rz] of [
+      [w, 0, -h / 2, 0],             // bottom
+      [w, 0, h / 2, Math.PI],        // top
+      [h, -w / 2, 0, -Math.PI / 2],  // left
+      [h, w / 2, 0, Math.PI / 2],    // right
+    ]) {
+      const piece = framePiece(L, r.band, r.depth, r.bevel, mat);
+      piece.position.set(x, y, 0);
+      piece.rotation.z = rz;
+      frame.add(piece);
+    }
   }
+  return frame;
+}
+let frameCount = 0;
+
+// ── Build every room ─────────────────────────────────────────
+rooms.forEach((room, i) => {
+  const cx = roomCX(i);
+  const RW = RWs[i];
+  const first = i === 0, last = i === N - 1;
+
+  const north = wallFace(cx, -RD / 2, RW, 0, 1);   // windows
+  const south = wallFace(cx, RD / 2, RW, 0, -1);
+  addPlainWall(north);
+  addPlainWall(south);
+  const northArt = addWindows(north, room.settings.wallInsteadOfWindows || 0);
+
+  // West side: an outer wall for the first room; otherwise the doorway wall
+  // was already built by the previous room.
+  const west = wallFace(cx - RW / 2, 0, RD, 1, 0);
+  if (first) addPlainWall(west);
+  const east = wallFace(cx + RW / 2, 0, RD, -1, 0);
+  if (last) addPlainWall(east);
+  else addDoorwayWall(cx + RW / 2 + WALL_T / 2);
+
+  // One ceiling beam down the middle of the room, resting on a column at each end
+  const BEAM_W = 0.55, BEAM_H = 0.6;
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(BEAM_W, BEAM_H, RD), structureMat);
+  beam.position.set(cx, H - BEAM_H / 2, 0);
+  scene.add(beam);
+  // shadow on the ceiling either side of the beam
+  for (const side of [-1, 1]) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.7, RD), edgeShadowMat);
+    strip.rotation.x = Math.PI / 2;
+    if (side < 0) strip.rotation.y = Math.PI;
+    strip.position.set(cx + side * (BEAM_W / 2 + 0.35), H - 0.004, 0);
+    scene.add(strip);
+  }
+  addPilaster(north, 0);
+  addPilaster(south, 0);
+
+  addBench(cx, -1.9); // between the windows and the path through the doorways
+
+  const bounds = insetRect(cx - RW / 2, cx + RW / 2, -RD / 2, RD / 2, WALL_MARGIN);
+  walkable.push(bounds);
+  if (!last) {
+    const xb = cx + RW / 2 + WALL_T / 2;
+    doorXs.push(xb);
+    walkable.push(new THREE.Box2(
+      new THREE.Vector2(xb - WALL_T / 2 - WALL_MARGIN - 0.05, -DOOR_W / 2 + 0.35),
+      new THREE.Vector2(xb + WALL_T / 2 + WALL_MARGIN + 0.05, DOOR_W / 2 - 0.35)
+    ));
+  }
+
+  // Wall stretches that can hold art, in the order paintings are hung:
+  // west wall → back (south) wall → east wall. Each runs right-to-left.
+  const doorGap = DOOR_W / 2 + 0.35, corner = 0.4, col = 0.4;
+  const sideSegs = (wall, isOuter) => (isOuter
+    ? [[RD / 2 - corner, -RD / 2 + corner]]
+    : [[RD / 2 - corner, RD / 2 - corner - DOOR_SEG], [-RD / 2 + corner + DOOR_SEG, -RD / 2 + corner]]);
+  const segments = [
+    ...sideSegs(west, first).map(([a, b]) => ({ wall: west, a, b })),
+    { wall: south, a: RW / 2 - corner, b: col },
+    { wall: south, a: -col, b: -RW / 2 + corner },
+    ...sideSegs(east, last).map(([a, b]) => ({ wall: east, a, b })),
+    ...northArt,
+  ];
+  hangRoom(room, segments, bounds);
 });
 
-function hangArtwork(art, wall, t, maxW, maxH) {
+// Share a room's paintings across its wall stretches in proportion to length
+function hangRoom(room, segments, bounds) {
+  const list = room.artworks;
+  if (!list.length) return;
+  const lens = segments.map((s) => Math.abs(s.a - s.b));
+  // Give each painting, one at a time, to the stretch where it would get the most wall.
+  const counts = lens.map(() => 0);
+  for (let p = 0; p < list.length; p++) {
+    let best = 0;
+    lens.forEach((l, i) => { if (l / (counts[i] + 1) > lens[best] / (counts[best] + 1)) best = i; });
+    counts[best]++;
+  }
+  let n = 0;
+  segments.forEach((seg, s) => {
+    const spacing = lens[s] / Math.max(counts[s], 1);
+    const dir = Math.sign(seg.b - seg.a);
+    for (let k = 0; k < counts[s]; k++) {
+      // The plaque sits to the right (+t), so shift the painting left by half the
+      // (enlarged) plaque's footprint: the pair is centred and clears columns/doorways.
+      const t = seg.a + dir * spacing * (k + 0.5) - PLAQUE_FOOTPRINT / 2;
+      // leave room beside each piece for its plaque
+      hangArtwork(list[n++], seg.wall, t, THREE.MathUtils.clamp(spacing - PLAQUE_FOOTPRINT - 0.5, 1.3, 2.4), 2.0, bounds);
+    }
+  });
+}
+
+function hangArtwork(art, wall, t, maxW, maxH, bounds) {
   const group = addOnWall(wall, new THREE.Group(), t, 0, HANG_HEIGHT); // group's z=0 is the wall surface
 
-  // Gentle accent spotlight from the ceiling
-  const [lx, lz] = wall.place(t, 1.8);
-  const spot = new THREE.SpotLight(0xfff4e6, 14, 9, Math.PI / 8, 0.7, 1.5);
-  spot.position.set(lx, H - 0.45, lz);
-  spot.target = group;
-  scene.add(spot);
+  // Pool of light on the wall above/around the piece (a cheap stand-in for a spotlight)
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.4), spotPoolMat);
+  pool.position.set(0, 0.55, 0.021);
+  pool.renderOrder = 1;
+  group.add(pool);
+
+  const framed = isFramed(art);
+  const style = framed ? FRAME_STYLES[frameCount++ % FRAME_STYLES.length] : null;
+  const border = framed ? style.width + MAT_W : 0; // frame + mat around the image
 
   const build = (texture, aspect) => {
-    let w = maxW, h = w / aspect;
-    if (h > maxH) { h = maxH; w = h * aspect; }
+    // Fit the whole piece (frame included) inside maxW × maxH
+    const availW = maxW - 2 * border, availH = maxH - 2 * border;
+    let w = availW, h = w / aspect;
+    if (h > availH) { h = availH; w = h * aspect; }
+    const outerW = w + 2 * border, outerH = h + 2 * border;
 
-    // Shadow on the wall behind the canvas, cast down and to the right by the spotlight.
+    // Shadow on the wall behind the piece, cast down and to the right by the spotlight.
     // Two layers: a wide soft one, plus a tighter dark one right at the edge.
     const addShadow = (grow, dx, dy, opacity, z) => {
       const s = new THREE.Mesh(
-        new THREE.PlaneGeometry(w + grow, h + grow),
+        new THREE.PlaneGeometry(outerW + grow, outerH + grow),
         new THREE.MeshBasicMaterial({ map: canvasShadowTex, transparent: true, opacity, depthWrite: false })
       );
       s.position.set(dx, dy, z);
+      s.renderOrder = 2; // after the light pool, so the glow doesn't wash it out
       group.add(s);
     };
-    addShadow(0.4, 0.07, -0.16, 0.85, 0.002);  // wide, soft
-    addShadow(0.1, 0.03, -0.06, 0.75, 0.003);  // tight contact shadow
+    // Daylight comes from the window wall, so shadows fall away from it.
+    // In this wall's own left/right terms, "away from the windows" is -nx.
+    const away = -wall.nx;
+    addShadow(0.35, 0.13 * away, -0.1, 0.24, 0.022); // wide, soft  (in front of the dado line)
+    addShadow(0.08, 0.045 * away, -0.035, 0.2, 0.023); // tight contact shadow
 
-    // Gallery-wrapped canvas: a thin box with the painting on the front and plain canvas edges
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = maxAniso;
-    const front = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85 });
-    // BoxGeometry faces: +x, -x, +y, -y, +z (front), -z (back)
-    const canvas = new THREE.Mesh(
-      new THREE.BoxGeometry(w, h, CANVAS_DEPTH),
-      [canvasEdgeMat, canvasEdgeMat, canvasEdgeMat, canvasEdgeMat, front, canvasEdgeMat]
-    );
-    canvas.position.z = CANVAS_STANDOFF + CANVAS_DEPTH / 2;
-    canvas.userData.art = art;
-    group.add(canvas);
-    artMeshes.push(canvas);
+    let target; // the mesh you click, and that the camera centers on
+
+    if (framed) {
+      // Dark backing, cream mat, the watercolour paper, then the wooden frame on top
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(outerW - 0.01, outerH - 0.01), frameBackMat);
+      back.position.z = FRAME_STANDOFF;
+      group.add(back);
+      const mat = new THREE.Mesh(new THREE.PlaneGeometry(w + 2 * MAT_W + 0.01, h + 2 * MAT_W + 0.01), matBoardMat);
+      mat.position.z = FRAME_STANDOFF + 0.012;
+      group.add(mat);
+      const paper = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.9, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.12 }));
+      paper.position.z = FRAME_STANDOFF + 0.0125;
+      group.add(paper);
+      const frame = buildFrame(outerW, outerH, style);
+      frame.position.z = FRAME_STANDOFF;
+      group.add(frame);
+      target = back;
+    } else {
+      // Gallery-wrapped canvas: a thin box with the painting on the front and plain canvas edges
+      const front = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.12 });
+      // BoxGeometry faces: +x, -x, +y, -y, +z (front), -z (back)
+      const canvas = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, CANVAS_DEPTH),
+        [canvasEdgeMat, canvasEdgeMat, canvasEdgeMat, canvasEdgeMat, front, canvasEdgeMat]
+      );
+      canvas.position.z = CANVAS_STANDOFF + CANVAS_DEPTH / 2;
+      group.add(canvas);
+      target = canvas;
+    }
 
     // Brushed-metal plaque to the right, a little below the painting's center
-    const plaqueFace = new THREE.MeshStandardMaterial({ color: 0xcfd1d4, metalness: 0.25, roughness: 0.45 });
+    const plaqueFace = new THREE.MeshStandardMaterial({ color: 0xe6e8eb, metalness: 0.15, roughness: 0.4 });
     fontsReady.then(() => {
       plaqueFace.map = makePlaqueTexture({ ...art, artist: art.artist || ARTIST }, maxAniso);
       plaqueFace.color.set(0xffffff);
@@ -264,14 +528,22 @@ function hangArtwork(art, wall, t, maxW, maxH) {
       new THREE.BoxGeometry(PLAQUE_W, PLAQUE_H, PLAQUE_D),
       [plaqueCoreMat, plaqueCoreMat, plaqueCoreMat, plaqueCoreMat, plaqueFace, plaqueCoreMat]
     );
-    plaque.position.set(w / 2 + PLAQUE_GAP + PLAQUE_W / 2, PLAQUE_Y - HANG_HEIGHT, 0.004 + PLAQUE_D / 2);
-    plaque.userData.art = art;
+    plaque.userData.left = outerW / 2 + PLAQUE_GAP; // its left edge stays put when it grows
+    plaque.position.set(plaque.userData.left + PLAQUE_W / 2, PLAQUE_Y - HANG_HEIGHT, 0.004 + PLAQUE_D / 2);
     group.add(plaque);
+    plaques.push(plaque);
 
-    // What the "click to view" camera needs to frame this piece (plaque included)
-    const view = { width: w + 2 * (PLAQUE_GAP + PLAQUE_W), height: h, rotY: wall.rotY, center: canvas };
-    canvas.userData.view = plaque.userData.view = view;
-    clickables.push(canvas, plaque);
+    // What the "click to view" camera needs to frame this piece (enlarged plaque included)
+    const view = {
+      width: outerW + 2 * (PLAQUE_GAP + PLAQUE_W * PLAQUE_ZOOM),
+      height: outerH,
+      rotY: wall.rotY,
+      center: target,
+      plaque,
+      bounds,
+    };
+    target.userData.view = plaque.userData.view = view;
+    clickables.push(target, plaque);
   };
 
   const placeholder = () => {
@@ -298,7 +570,13 @@ el.addEventListener('pointerdown', (e) => {
 el.addEventListener('pointermove', (e) => {
   if (!dragging || e.pointerId !== dragging.id) {
     // Not dragging: show a pointer hand when hovering a painting
-    if (e.pointerType === 'mouse') el.style.cursor = pickArt(e) ? 'pointer' : '';
+    if (e.pointerType === 'mouse') {
+      const art = pickArt(e);
+      const spot = art ? null : pickFloor(e);
+      el.style.cursor = art || spot ? 'pointer' : '';
+      floorMarker.visible = !!spot;
+      if (spot) floorMarker.position.set(spot.x, 0.012, spot.z);
+    }
     return;
   }
   const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y;
@@ -307,6 +585,7 @@ el.addEventListener('pointermove', (e) => {
   dragging.y = e.clientY;
   if (dragging.moved < 6) return; // still might be a click
   flight = null; // dragging takes over from a click-to-view glide
+  activePlaque = null; // and leaves viewing mode
   el.classList.add('dragging');
   const speed = e.pointerType === 'touch' ? 0.006 : 0.004;
   yaw -= dx * speed; // "grab the scene" style: drag right → view swings left
@@ -320,6 +599,10 @@ el.addEventListener('pointerup', (e) => {
   if (wasClick) {
     const hit = pickArt(e);
     if (hit) flyTo(hit.userData.view);
+    else {
+      const spot = pickFloor(e);
+      if (spot) walkTo(spot);
+    }
   }
 });
 el.addEventListener('pointercancel', () => { dragging = null; el.classList.remove('dragging'); });
@@ -332,7 +615,65 @@ function pickArt(e) {
   return clickRay.intersectObjects(clickables, false)[0]?.object ?? null;
 }
 
+// ── Click the floor → walk there ─────────────────────────────
+const floorMarker = new THREE.Mesh(
+  new THREE.RingGeometry(0.22, 0.3, 40),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false })
+);
+floorMarker.rotation.x = -Math.PI / 2;
+floorMarker.visible = false;
+scene.add(floorMarker);
+el.addEventListener('pointerleave', () => (floorMarker.visible = false));
+
+// Where on the floor is the pointer? (null if it's on a wall, painting, etc., or too far)
+function pickFloor(e) {
+  const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+  clickRay.setFromCamera(ndc, camera);
+  const hit = clickRay.intersectObjects(scene.children, false)[0];
+  if (!hit || hit.object !== floor || hit.distance > 30) return null;
+  return isFree(hit.point.x, hit.point.z) ? hit.point : null;
+}
+
+function walkTo(point) {
+  // Route through doorways when the spot is in another room
+  const path = [camera.position.clone()];
+  const x0 = camera.position.x, x1 = point.x;
+  const doors = doorXs.filter((x) => (x - x0) * (x - x1) < 0).sort((a, b) => (x1 > x0 ? a - b : b - a));
+  for (const xb of doors) {
+    const side = Math.sign(x1 - x0);
+    path.push(new THREE.Vector3(xb - side * (WALL_T / 2 + 0.9), EYE_HEIGHT, 0));
+    path.push(new THREE.Vector3(xb + side * (WALL_T / 2 + 0.9), EYE_HEIGHT, 0));
+  }
+  path.push(new THREE.Vector3(point.x, EYE_HEIGHT, point.z));
+  let length = 0;
+  for (let i = 1; i < path.length; i++) length += path[i].distanceTo(path[i - 1]);
+  flight = {
+    from: { pos: path[0], yaw, pitch },
+    to: { pos: path[path.length - 1], yaw, pitch: 0 },
+    path, length,
+    t: 0,
+    start: performance.now(),
+    duration: THREE.MathUtils.clamp(0.5 + length * 0.18, 0.7, 4),
+    plaque: null,
+  };
+  activePlaque = null;
+  velocity.set(0, 0, 0);
+  floorMarker.visible = false;
+}
+
+// Point a fraction `s` (0–1) of the way along a path
+function alongPath(path, length, s, out) {
+  let d = s * length;
+  for (let i = 1; i < path.length; i++) {
+    const seg = path[i].distanceTo(path[i - 1]);
+    if (d <= seg || i === path.length - 1) return out.lerpVectors(path[i - 1], path[i], seg ? Math.min(d / seg, 1) : 1);
+    d -= seg;
+  }
+  return out.copy(path[path.length - 1]);
+}
+
 let flight = null;
+let activePlaque = null; // the plaque enlarged in viewing mode
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 function flyTo(view) {
@@ -348,9 +689,10 @@ function flyTo(view) {
   );
   const normal = new THREE.Vector3(Math.sin(view.rotY), 0, Math.cos(view.rotY));
   const to = center.clone().addScaledVector(normal, dist);
-  to.x = THREE.MathUtils.clamp(to.x, -W / 2 + WALL_MARGIN, W / 2 - WALL_MARGIN);
-  to.z = THREE.MathUtils.clamp(to.z, -D / 2 + WALL_MARGIN, D / 2 - WALL_MARGIN);
+  to.x = THREE.MathUtils.clamp(to.x, view.bounds.min.x, view.bounds.max.x);
+  to.z = THREE.MathUtils.clamp(to.z, view.bounds.min.y, view.bounds.max.y);
   to.y = EYE_HEIGHT;
+  activePlaque = null; // the plaque grows once we arrive (see updateFlight)
 
   // Face the wall square-on, turning whichever way is shorter
   const wrap = (a) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
@@ -364,6 +706,7 @@ function flyTo(view) {
     t: 0,
     start: performance.now(),
     duration: THREE.MathUtils.clamp(0.7 + travel * 0.12, 0.8, 2.2),
+    plaque: view.plaque,
   };
   velocity.set(0, 0, 0);
 }
@@ -372,11 +715,15 @@ function updateFlight() {
   // timed by the clock (not frames), so it always lands on time
   flight.t = Math.min((performance.now() - flight.start) / 1000 / flight.duration, 1);
   const s = easeInOut(flight.t);
-  camera.position.lerpVectors(flight.from.pos, flight.to.pos, s);
+  if (flight.path) alongPath(flight.path, flight.length, s, camera.position);
+  else camera.position.lerpVectors(flight.from.pos, flight.to.pos, s);
   yaw = THREE.MathUtils.lerp(flight.from.yaw, flight.to.yaw, s);
   pitch = THREE.MathUtils.lerp(flight.from.pitch, flight.to.pitch, s);
   camera.rotation.set(-pitch, -yaw, 0);
-  if (flight.t >= 1) flight = null;
+  if (flight.t >= 1) {
+    activePlaque = flight.plaque; // arrived: viewing mode, plaque grows
+    flight = null;
+  }
 }
 
 // ── Walking: keyboard + on-screen arrows share one set of keys ─
@@ -409,7 +756,7 @@ function move(dt) {
   const boost = k('ShiftLeft', 'ShiftRight') ? 2 : 1;
 
   // Gliding to a painting? Any walk/turn key cancels it.
-  if (flight && (fwd || strafe || turn)) flight = null;
+  if (fwd || strafe || turn) { flight = null; activePlaque = null; } // walking leaves viewing mode
   if (flight) return updateFlight();
 
   yaw += turn * TURN_SPEED * dt;
@@ -426,16 +773,13 @@ function move(dt) {
   const prev = p.clone();
   p.addScaledVector(velocity, dt);
 
-  // Stay inside the room
-  p.x = THREE.MathUtils.clamp(p.x, -W / 2 + WALL_MARGIN, W / 2 - WALL_MARGIN);
-  p.z = THREE.MathUtils.clamp(p.z, -D / 2 + WALL_MARGIN, D / 2 - WALL_MARGIN);
-
-  // Slide around benches instead of walking through them
-  const inBench = (x, z) => benchBoxes.some((b) => b.containsPoint(new THREE.Vector2(x, z)));
-  if (inBench(p.x, p.z)) {
-    if (!inBench(prev.x, p.z)) p.x = prev.x;
-    else if (!inBench(p.x, prev.z)) p.z = prev.z;
+  // Stay inside the rooms / doorways and slide around benches
+  const free = isFree;
+  if (!free(p.x, p.z)) {
+    if (free(prev.x, p.z)) p.x = prev.x;
+    else if (free(p.x, prev.z)) p.z = prev.z;
     else { p.x = prev.x; p.z = prev.z; }
+    if (!free(p.x, p.z)) velocity.set(0, 0, 0);
   }
 
   // Gentle head bob while walking
@@ -446,25 +790,18 @@ function move(dt) {
   camera.rotation.set(-pitch, -yaw, 0);
 }
 
-// ── "What am I looking at?" label ───────────────────────────
-const raycaster = new THREE.Raycaster();
-raycaster.far = 5;
-const center = new THREE.Vector2(0, 0);
-const $ = (id) => document.getElementById(id);
-let currentArt = null;
-
-function updateLabel() {
-  raycaster.setFromCamera(center, camera);
-  const hit = raycaster.intersectObjects(artMeshes, false)[0];
-  const art = hit ? hit.object.userData.art : null;
-  if (art === currentArt) return;
-  currentArt = art;
-  if (!art) return $('label').classList.add('hidden');
-  $('label-title').textContent = art.title || 'Untitled';
-  $('label-meta').textContent = [art.medium, art.year].filter(Boolean).join(', ');
-  $('label-desc').textContent = art.description || '';
-  $('label').classList.remove('hidden');
+// ── Viewing mode: the clicked painting's plaque grows so it's easy to read ─
+function updatePlaques(dt) {
+  const ease = 1 - Math.exp(-8 * dt);
+  for (const p of plaques) {
+    const target = p === activePlaque ? PLAQUE_ZOOM : 1;
+    const s = THREE.MathUtils.lerp(p.scale.x, target, ease);
+    p.scale.set(s, s, 1);
+    p.position.x = p.userData.left + (PLAQUE_W * s) / 2;
+  }
 }
+
+const $ = (id) => document.getElementById(id);
 
 // ── Menu: start screen, info, help, fullscreen ───────────────
 document.title = galleryInfo.title;
@@ -472,9 +809,14 @@ $('gallery-title').textContent = galleryInfo.title;
 $('info-title').textContent = galleryInfo.title;
 $('info-artist').textContent = galleryInfo.artist ? `Works by ${galleryInfo.artist}` : '';
 $('info-about').textContent = galleryInfo.about || '';
-$('info-count').textContent = `${artworks.length} works on view`;
+$('info-count').textContent = `${artworks.length} works on view` + (N > 1 ? ` across ${N} rooms` : '');
 
 $('enter').addEventListener('click', () => $('overlay').classList.add('hidden'));
+
+// Show painting-loading progress on the start screen (you can still enter any time)
+THREE.DefaultLoadingManager.onProgress = (_url, loaded, total) => {
+  $('enter').textContent = loaded < total ? `Enter gallery · loading ${loaded}/${total}` : 'Enter gallery';
+};
 
 function openPanel(which) {
   $('panel-info').classList.toggle('hidden', which !== 'info');
@@ -496,11 +838,13 @@ $('btn-fullscreen').addEventListener('click', () => {
 if (!document.documentElement.requestFullscreen) $('btn-fullscreen').classList.add('hidden'); // e.g. iPhone
 
 // ── Loop ─────────────────────────────────────────────────────
+renderer.shadowMap.needsUpdate = true; // benches are placed; draw the sun's shadows once
+
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   move(dt);
-  updateLabel();
+  updatePlaques(dt);
   renderer.render(scene, camera);
 });
 
@@ -509,3 +853,14 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
+
+// Local development only (never in the built site): window.__gallery.goTo(x, z, yaw)
+if (import.meta.env.DEV) {
+  window.__gallery = {
+    goTo(x, z, y = yaw, p = 0) { flight = null; camera.position.set(x, EYE_HEIGHT, z); yaw = y; pitch = p; },
+    roomCX,
+    camera,
+    scene,
+    renderer,
+  };
+}

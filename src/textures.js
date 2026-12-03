@@ -6,29 +6,91 @@ function rng(seed) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-/** Pale polished-concrete floor with soft mottling. */
-export function makeFloorTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 1024;
-  const g = c.getContext('2d');
-  const r = rng(11);
-  g.fillStyle = '#c9c7c2';
-  g.fillRect(0, 0, c.width, c.height);
-  // big soft clouds
-  g.filter = 'blur(40px)';
-  for (let i = 0; i < 40; i++) {
-    const l = 80 + r() * 10;
-    g.fillStyle = `hsla(40, 5%, ${l}%, 0.35)`;
+// Draw wood grain inside a rectangle: long wavy lines running along x.
+function drawGrain(g, r, x, y, w, h, darkRGB, lines) {
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+  for (let i = 0; i < lines; i++) {
+    const y0 = y + r() * h;
+    const amp = 1 + r() * h * 0.06;
+    const freq = (0.5 + r() * 2) / w;
+    const phase = r() * Math.PI * 2;
+    g.strokeStyle = `rgba(${darkRGB},${0.05 + r() * 0.16})`;
+    g.lineWidth = 0.6 + r() * 2.2;
     g.beginPath();
-    g.arc(r() * c.width, r() * c.height, 60 + r() * 160, 0, Math.PI * 2);
-    g.fill();
+    for (let px = x; px <= x + w; px += 12) {
+      const py = y0 + Math.sin((px - x) * freq * Math.PI * 2 + phase) * amp + (r() - 0.5) * 0.8;
+      px === x ? g.moveTo(px, py) : g.lineTo(px, py);
+    }
+    g.stroke();
   }
-  // fine speckle
-  g.filter = 'none';
-  for (let i = 0; i < 9000; i++) {
-    g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'}, ${0.03 + r() * 0.05})`;
-    g.fillRect(r() * c.width, r() * c.height, 1.5, 1.5);
+  g.restore();
+}
+
+/** Light oak plank floor: long narrow boards, staggered, with soft grain and fine seams. */
+export function makeFloorTexture() {
+  const S = 2048; // covers 2.4 m × 2.4 m of floor
+  const PLANK_H = 128; // ≈ 15 cm wide boards
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const r = rng(5);
+  for (let y = 0; y < S; y += PLANK_H) {
+    let x = -Math.floor(r() * 900);
+    while (x < S) {
+      const len = 700 + r() * 1100; // ≈ 0.8–2.1 m
+      const l = 61 + r() * 8, sat = 38 + r() * 12, hue = 31 + r() * 6;
+      g.fillStyle = `hsl(${hue}, ${sat}%, ${l}%)`;
+      g.fillRect(x, y, len, PLANK_H);
+      // gentle light/dark streaks along the board
+      const band = g.createLinearGradient(0, y, 0, y + PLANK_H);
+      band.addColorStop(0, `rgba(255,255,255,${r() * 0.12})`);
+      band.addColorStop(0.5, `rgba(120,80,40,${r() * 0.08})`);
+      band.addColorStop(1, `rgba(255,255,255,${r() * 0.1})`);
+      g.fillStyle = band;
+      g.fillRect(x, y, len, PLANK_H);
+      drawGrain(g, r, x, y, len, PLANK_H, '120,80,45', 16);
+      // end seam
+      g.fillStyle = 'rgba(70,45,25,0.35)';
+      g.fillRect(x, y, 2, PLANK_H);
+      x += len;
+    }
+    // long seam between rows
+    g.fillStyle = 'rgba(70,45,25,0.4)';
+    g.fillRect(0, y, S, 2);
   }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const WOOD_TONES = {
+  oak:      { base: [33, 45, 52], dark: '90,55,25' },
+  walnut:   { base: [25, 35, 26], dark: '30,18,10' },
+  honey:    { base: [36, 58, 50], dark: '110,65,20' },
+  mahogany: { base: [12, 45, 28], dark: '40,12,6' },
+};
+
+/** Wood-grain texture for frame mouldings (grain runs along x). */
+export function makeWoodTexture(tone = 'oak', seed = 1) {
+  const { base: [hue, sat, light], dark } = WOOD_TONES[tone] || WOOD_TONES.oak;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const r = rng(seed * 17 + 3);
+  g.fillStyle = `hsl(${hue}, ${sat}%, ${light}%)`;
+  g.fillRect(0, 0, c.width, c.height);
+  // broad colour variation
+  for (let i = 0; i < 8; i++) {
+    const y = r() * c.height, h = 10 + r() * 50;
+    g.fillStyle = `hsla(${hue}, ${sat}%, ${light + (r() - 0.5) * 14}%, 0.35)`;
+    g.fillRect(0, y, c.width, h);
+  }
+  drawGrain(g, r, 0, 0, c.width, c.height, dark, 70);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -49,22 +111,29 @@ export function makePlasterTexture() {
   g.fillStyle = 'rgb(247,246,242)';
   g.fillRect(0, 0, S, S);
 
-  // Cloudy trowel marks, drawn 9 times offset so the texture tiles seamlessly
+  // Cloudy trowel marks: drawn small (fast) and scaled up, which softens them for free.
+  // Drawn 9 times offset so the texture tiles seamlessly.
+  const SM = 256, k = SM / S;
+  const small = document.createElement('canvas');
+  small.width = small.height = SM;
+  const sg = small.getContext('2d');
   const blob = (x, y, rad, color) => {
-    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
-      g.fillStyle = color;
-      g.beginPath();
-      g.ellipse(x + ox, y + oy, rad, rad * (0.4 + r() * 0.5), r() * Math.PI, 0, Math.PI * 2);
-      g.fill();
+    const ry = rad * (0.4 + r() * 0.5), rot = r() * Math.PI;
+    for (const ox of [-SM, 0, SM]) for (const oy of [-SM, 0, SM]) {
+      sg.fillStyle = color;
+      sg.beginPath();
+      sg.ellipse(x + ox, y + oy, rad, ry, rot, 0, Math.PI * 2);
+      sg.fill();
     }
   };
-  g.filter = 'blur(28px)';
+  sg.filter = 'blur(7px)';
   for (let i = 0; i < 70; i++) {
     const dark = r() < 0.55;
-    blob(r() * S, r() * S, 40 + r() * 170, dark ? `rgba(214,210,202,${0.03 + r() * 0.045})` : `rgba(255,255,255,${0.3 + r() * 0.3})`);
+    blob(r() * SM, r() * SM, (40 + r() * 170) * k, dark ? `rgba(214,210,202,${0.03 + r() * 0.045})` : `rgba(255,255,255,${0.3 + r() * 0.3})`);
   }
+  g.imageSmoothingEnabled = true;
+  g.drawImage(small, 0, 0, S, S);
   // Fine sweeping strokes
-  g.filter = 'blur(2px)';
   for (let i = 0; i < 260; i++) {
     const x = r() * S, y = r() * S, len = 30 + r() * 140, a = r() * Math.PI;
     g.strokeStyle = r() < 0.5 ? `rgba(205,201,193,${0.035 + r() * 0.05})` : `rgba(255,255,255,${0.2 + r() * 0.2})`;
@@ -76,9 +145,9 @@ export function makePlasterTexture() {
   }
   // Grain
   g.filter = 'none';
-  for (let i = 0; i < 60000; i++) {
+  for (let i = 0; i < 25000; i++) {
     const v = r() < 0.5 ? '0,0,0' : '255,255,255';
-    g.fillStyle = `rgba(${v},${0.025 + r() * 0.04})`;
+    g.fillStyle = `rgba(${v},${0.01 + r() * 0.018})`;
     g.fillRect(r() * S, r() * S, 1.2, 1.2);
   }
 
@@ -144,15 +213,84 @@ export function makePlaceholderPainting(seed) {
   return { texture: tex, aspect };
 }
 
+/** Soft oval of warm light, brightest a little above centre — a fake spotlight on the wall. */
+export function makeSpotPoolTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 340;
+  const g = c.getContext('2d');
+  g.translate(c.width / 2, c.height / 2);
+  g.scale(1, 1.25); // oval that stays inside the canvas (no hard edges)
+  const grad = g.createRadialGradient(0, 0, 0, 0, 0, c.width / 2);
+  grad.addColorStop(0, 'rgba(255,240,220,0.55)');
+  grad.addColorStop(0.55, 'rgba(255,240,220,0.22)');
+  grad.addColorStop(1, 'rgba(255,240,220,0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(0, 0, c.width / 2, 0, Math.PI * 2);
+  g.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Shadow strip: dark along its left edge, fading to nothing on the right. */
+export function makeEdgeShadowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 4;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, c.width, 0);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(0.25, 'rgba(0,0,0,0.45)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, c.width, c.height);
+  return new THREE.CanvasTexture(c);
+}
+
 /** Soft blurred rectangle, used as the shadow a canvas casts on the wall. */
 export function makeSoftShadowTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
-  g.filter = 'blur(12px)';
+  // solid centre covers most of the plane so it always reaches past the painting's edges
+  g.filter = 'blur(9px)';
   g.fillStyle = 'rgba(0,0,0,0.9)';
-  g.fillRect(30, 30, c.width - 60, c.height - 60);
+  g.fillRect(16, 16, c.width - 32, c.height - 32);
   return new THREE.CanvasTexture(c);
+}
+
+// Brushed metal: base silver, fine horizontal streaks, then a soft diagonal sheen.
+// Drawn once and shared by every plaque.
+let metalCache = null;
+function brushedMetal(w, h) {
+  if (metalCache) return metalCache;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  const r = rng(99);
+  g.fillStyle = '#e4e6e9';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1400; i++) {
+    const y = r() * h;
+    const shade = r() < 0.5 ? 255 : 90;
+    g.strokeStyle = `rgba(${shade},${shade},${shade},${0.04 + r() * 0.08})`;
+    g.lineWidth = 0.6 + r() * 1.4;
+    const x = r() * w * 0.6;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + w * (0.3 + r() * 0.7), y + (r() - 0.5) * 1.5);
+    g.stroke();
+  }
+  const sheen = g.createLinearGradient(0, h, w, 0);
+  sheen.addColorStop(0, 'rgba(255,255,255,0)');
+  sheen.addColorStop(0.55, 'rgba(255,255,255,0.35)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0.05)');
+  g.fillStyle = sheen;
+  g.fillRect(0, 0, w, h);
+  return (metalCache = c);
 }
 
 const PLAQUE_FONT = `Jost, "Century Gothic", Futura, "Avenir Next", "Helvetica Neue", Arial, sans-serif`;
@@ -170,26 +308,7 @@ export function makePlaqueTexture(art, anisotropy = 1) {
   const g = c.getContext('2d');
   const r = rng(art.title ? art.title.length * 31 : 3);
 
-  // Brushed metal: base grey, fine horizontal streaks, then a soft diagonal sheen
-  g.fillStyle = '#cfd1d4';
-  g.fillRect(0, 0, c.width, c.height);
-  for (let i = 0; i < 1400; i++) {
-    const y = r() * c.height;
-    const shade = r() < 0.5 ? 255 : 90;
-    g.strokeStyle = `rgba(${shade},${shade},${shade},${0.04 + r() * 0.08})`;
-    g.lineWidth = 0.6 + r() * 1.4;
-    const x = r() * c.width * 0.6;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x + c.width * (0.3 + r() * 0.7), y + (r() - 0.5) * 1.5);
-    g.stroke();
-  }
-  const sheen = g.createLinearGradient(0, c.height, c.width, 0);
-  sheen.addColorStop(0, 'rgba(255,255,255,0)');
-  sheen.addColorStop(0.55, 'rgba(255,255,255,0.28)');
-  sheen.addColorStop(1, 'rgba(255,255,255,0.05)');
-  g.fillStyle = sheen;
-  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(brushedMetal(c.width, c.height), 0, 0);
 
   // Text, top-left aligned like a museum label
   const pad = 64;

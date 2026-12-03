@@ -78,28 +78,8 @@ kbd {
   border-radius: 5px; font-family: inherit; font-size: 0.85em; text-align: center; background: #fafaf8;
 }
 
-/* ── Crosshair + painting label ──────────── */
-#crosshair {
-  position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
-  border-radius: 50%; background: rgba(0, 0, 0, 0.25); pointer-events: none;
-}
-#label {
-  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
-  max-width: min(30rem, calc(100vw - 2 * 220px)); min-width: 14rem; padding: 0.85rem 1.4rem;
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(12px) saturate(1.2); -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  border-radius: 0; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.06);
-  font-family: Jost, "Century Gothic", Futura, "Avenir Next", "Helvetica Neue", Arial, sans-serif; /* matches the plaques */
-  pointer-events: none;
-}
-#label h2 { margin: 0; font-size: 1.15rem; font-weight: 400; letter-spacing: 0.02em; color: #2c2c2a; }
-#label p { margin: 0.2rem 0 0; font-size: 0.9rem; font-weight: 300; color: #4a4946; }
-#label p:empty { display: none; }
-#label-meta { font-style: italic; color: #6e6c67 !important; font-size: 0.85rem !important; }
-
-/* Phones: smaller buttons, label moves to the top */
+/* Phones: smaller buttons */
 @media (max-width: 640px) {
   .bubble, #dpad button { width: 48px; height: 48px; }
   #dpad { grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(2, 48px); }
-  #label { bottom: auto; top: 76px; max-width: calc(100vw - 32px); }
 }

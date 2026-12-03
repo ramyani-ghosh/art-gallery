@@ -1,7 +1,7 @@
 // Runs after `vite build`: replaces the full-size photos copied into dist/
 // with web-sized versions, so the live site loads much faster.
 // Your originals in Pictures/ are never touched.
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 
@@ -17,14 +17,22 @@ for (const file of files) {
   const original = (await stat(p)).size;
   const img = sharp(p).rotate().resize({ width: MAX_EDGE, height: MAX_EDGE, fit: 'inside', withoutEnlargement: true });
   const ext = path.extname(file).toLowerCase();
-  const buf =
-    ext === '.png' ? await img.png({ compressionLevel: 9, palette: true }).toBuffer()
-    : ext === '.webp' ? await img.webp({ quality: QUALITY }).toBuffer()
-    : await img.jpeg({ quality: QUALITY, mozjpeg: true }).toBuffer();
-  await sharp(buf).toFile(p);
+  let out = p;
+  let buf;
+  if (ext === '.png') {
+    // Paintings don't need transparency: save PNGs as JPEGs (much smaller), same name + .jpg
+    buf = await img.flatten({ background: '#ffffff' }).jpeg({ quality: QUALITY, mozjpeg: true }).toBuffer();
+    out = p.replace(/\.png$/i, '.jpg');
+  } else if (ext === '.webp') {
+    buf = await img.webp({ quality: QUALITY }).toBuffer();
+  } else {
+    buf = await img.jpeg({ quality: QUALITY, mozjpeg: true }).toBuffer();
+  }
+  await sharp(buf).toFile(out);
+  if (out !== p) await unlink(p);
   before += original;
   after += buf.length;
-  console.log(`${file}: ${(original / 1e6).toFixed(1)} MB → ${(buf.length / 1e6).toFixed(2)} MB`);
+  console.log(`${file}${out !== p ? ' (→ .jpg)' : ''}: ${(original / 1e6).toFixed(1)} MB → ${(buf.length / 1e6).toFixed(2)} MB`);
 }
 
 console.log(`\nImages: ${(before / 1e6).toFixed(1)} MB → ${(after / 1e6).toFixed(1)} MB`);
