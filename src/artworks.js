@@ -14,7 +14,7 @@ import data from '../artworks.json';
 
 // BASE_URL keeps image paths working when the site lives in a subfolder (e.g. on GitHub Pages)
 // In the built site, PNGs are converted to smaller JPEGs (see scripts/optimize-images.mjs)
-const webName = (file) => (import.meta.env.PROD ? file.replace(/\.png$/i, '.jpg') : file);
+export const webName = (file) => (import.meta.env.PROD ? file.replace(/\.png$/i, '.jpg') : file);
 const withSrc = (a) => ({ ...a, src: a.file ? import.meta.env.BASE_URL + encodeURIComponent(webName(a.file)) : null });
 
 // (An older flat list is treated as a single room.)

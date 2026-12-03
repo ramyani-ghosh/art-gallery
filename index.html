@@ -54,14 +54,18 @@
             <tr><th>Walk somewhere</th><td>Click a spot on the floor</td></tr>
             <tr><th>View a painting up close</th><td>Click it (or its plaque). Walk or drag to step back.</td></tr>
             <tr><th>Next room</th><td>Walk through the doorway, or click the floor beyond it</td></tr>
+            <tr><th>Sit down</th><td>Look at a bench for a moment and click <b>Sit</b> (or click the bench). Walk or click <b>×</b> to stand up.</td></tr>
+            <tr><th>Read a book</th><td>Click the book on the podium, then click it again to open it. Click the right or left page (or press <kbd>→</kbd> <kbd>←</kbd>) to turn. Click <b>×</b> or the floor to go back.</td></tr>
           </table>
           <!-- Phone / tablet (touch) -->
           <table class="for-touch">
             <tr><th>Walk</th><td>Move the joystick (bottom right) with your thumb</td></tr>
             <tr><th>Look around</th><td>Drag anywhere else with another finger, even while walking</td></tr>
             <tr><th>Walk somewhere</th><td>Tap a spot on the floor</td></tr>
-            <tr><th>View a painting up close</th><td>Tap it. Its details appear at the top. Walk or drag to step back.</td></tr>
+            <tr><th>View a painting up close</th><td>Tap it. Its details appear below it. Walk or drag to step back.</td></tr>
             <tr><th>Next room</th><td>Walk through the doorway, or tap the floor beyond it</td></tr>
+            <tr><th>Sit down</th><td>Look at a bench for a moment and tap <b>Sit</b> (or tap the bench). Use the joystick or tap <b>×</b> to stand up.</td></tr>
+            <tr><th>Read a book</th><td>Tap the book on the podium, then tap it again to open it. Swipe or tap the right or left side to turn pages. Tap <b>×</b> or the floor to go back.</td></tr>
           </table>
         </div>
       </div>
@@ -92,6 +96,27 @@
         <path d="M91 50 L84 45 V55 Z" />
       </svg>
       <div id="joy-knob"></div>
+    </div>
+
+    <!-- Reading a book: close button + caption -->
+    <div id="book-ui" class="hidden">
+      <button id="book-close" class="bubble" aria-label="Back to the gallery" title="Back to the gallery">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+      <div id="book-caption">
+        <div id="book-title"></div>
+        <div id="book-hint"></div>
+      </div>
+    </div>
+
+    <!-- "Sit" label beside the ring on a bench you're looking at -->
+    <button id="sit-label" class="hidden">Sit</button>
+
+    <!-- Sitting on a bench -->
+    <div id="sit-ui">
+      <button id="sit-close" class="bubble" aria-label="Stand up" title="Stand up">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
     </div>
 
     <!-- Phone viewing mode: the painting fills the screen, so its plaque shows here -->

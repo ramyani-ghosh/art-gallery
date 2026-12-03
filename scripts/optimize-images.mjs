@@ -9,7 +9,8 @@ const DIST = 'dist';
 const MAX_EDGE = 1600; // longest side in pixels — plenty for a painting on screen
 const QUALITY = 80;
 
-const files = (await readdir(DIST)).filter((f) => /\.(jpe?g|png|webp)$/i.test(f));
+// includes subfolders, e.g. the book pages in Inktober2019/
+const files = (await readdir(DIST, { recursive: true })).filter((f) => /\.(jpe?g|png|webp)$/i.test(f));
 let before = 0, after = 0;
 
 for (const file of files) {

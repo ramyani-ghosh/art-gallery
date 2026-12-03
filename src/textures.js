@@ -381,3 +381,62 @@ function wrap(g, text, maxW) {
   if (line) lines.push(line);
   return lines;
 }
+
+/** Burgundy upholstery buttoned in a diamond pattern (for the bench cushions). */
+export function makeTuftedTexture() {
+  const W = 1152, H = 256;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#7b2c36';
+  g.fillRect(0, 0, W, H);
+  // fine fabric speckle
+  const r = rng(11);
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = r() < 0.5 ? 'rgba(255,220,225,0.05)' : 'rgba(30,0,5,0.07)';
+    g.fillRect(r() * W, r() * H, 1.5, 1.5);
+  }
+  // button grid: two staggered rows
+  const cols = 10, dx = W / cols, rows = [H * 0.3, H * 0.7];
+  const buttons = [];
+  rows.forEach((y, ri) => {
+    for (let i = 0; i <= cols; i++) buttons.push([(i + (ri ? 0.5 : 0)) * dx, y]);
+  });
+  // puffy highlights between the buttons
+  for (let i = 0; i <= cols; i++) {
+    for (const [x, y] of [[(i + 0.25) * dx, H * 0.5], [(i + 0.75) * dx, H * 0.12], [(i + 0.75) * dx, H * 0.88]]) {
+      const grd = g.createRadialGradient(x, y, 0, x, y, dx * 0.45);
+      grd.addColorStop(0, 'rgba(255,200,205,0.16)');
+      grd.addColorStop(1, 'rgba(255,200,205,0)');
+      g.fillStyle = grd;
+      g.fillRect(x - dx, y - dx, dx * 2, dx * 2);
+    }
+  }
+  // diagonal pleats running between neighbouring buttons
+  g.lineCap = 'round';
+  for (const [x, y] of buttons) {
+    for (const [ox, oy] of [[dx / 2, rows[1] - rows[0]], [-dx / 2, rows[1] - rows[0]]]) {
+      g.strokeStyle = 'rgba(40,5,10,0.28)';
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + ox, y + oy); g.stroke();
+      g.strokeStyle = 'rgba(255,210,215,0.08)';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x + 2, y + 1); g.lineTo(x + ox + 2, y + oy + 1); g.stroke();
+    }
+  }
+  // the dimples and buttons themselves
+  for (const [x, y] of buttons) {
+    const dim = g.createRadialGradient(x, y, 0, x, y, 26);
+    dim.addColorStop(0, 'rgba(30,0,6,0.55)');
+    dim.addColorStop(1, 'rgba(30,0,6,0)');
+    g.fillStyle = dim;
+    g.beginPath(); g.arc(x, y, 26, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#5e1f28';
+    g.beginPath(); g.arc(x, y, 6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,220,225,0.35)';
+    g.beginPath(); g.arc(x - 1.5, y - 1.5, 2.2, 0, Math.PI * 2); g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}

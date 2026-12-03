@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { rooms, artworks, roomSize, galleryInfo } from './artworks.js';
-import { makeFixtureTexture, makeSpotPoolTexture, makeWoodTexture, makePlasterTexture, makeFloorTexture, makeLightPoolTexture, makePlaceholderPainting, makePlaqueTexture, makeSoftShadowTexture } from './textures.js';
+import { rooms, artworks, roomSize, galleryInfo, webName } from './artworks.js';
+import books from 'virtual:books';
+import { Book, COVER_W, COVER_H } from './book.js';
+import { makeFixtureTexture, makeSpotPoolTexture, makeWoodTexture, makePlasterTexture, makeFloorTexture, makeLightPoolTexture, makePlaceholderPainting, makePlaqueTexture, makeSoftShadowTexture, makeTuftedTexture } from './textures.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -217,13 +219,51 @@ scene.add(new THREE.HemisphereLight(0xfffaf2, 0xd9cdb8, 1.25));
 
 // ── Benches ──────────────────────────────────────────────────
 const benchSeatMat = new THREE.MeshStandardMaterial({ color: 0xf5f4f0, roughness: 0.7 });
-const benchLegMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.5 });
-const benchBoxes = [];
+const benchLegMat = new THREE.MeshStandardMaterial({ color: 0xf2f1ec, roughness: 0.6 }); // white, like the seat
+// Soft burgundy cushion, buttoned (tufted) into a diamond pattern
+const cushionTex = makeTuftedTexture();
+cushionTex.anisotropy = maxAniso;
+const cushionMat = new THREE.MeshStandardMaterial({ map: cushionTex, roughness: 0.88 });
+const cushionGeo = makeCushionGeometry(2.3, 0.07, 0.52);
+// A deep buttoned cushion: the top swells up between the buttons and is pulled
+// down hard at each one; the edges roll over softly. The buttons sit in the same
+// staggered pattern as the texture (10 across, two rows).
+function makeCushionGeometry(W, Hc, D) {
+  const geo = new THREE.BoxGeometry(W, Hc, D, 180, 6, 44);
+  const cols = 10, dx = W / cols, rows = [-D / 2 + 0.3 * D, -D / 2 + 0.7 * D];
+  const buttons = [];
+  rows.forEach((z, ri) => {
+    for (let i = 0; i <= cols; i++) buttons.push([-W / 2 + (i + (ri ? 0.5 : 0)) * dx, z]);
+  });
+  const smooth = (e0, e1, v) => { const t = THREE.MathUtils.clamp((v - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const up = THREE.MathUtils.clamp(y / (Hc / 2), 0, 1); // the bottom stays flat on the seat
+    if (!up) continue;
+    // soft roll toward every edge
+    const edge = smooth(0, 0.1, W / 2 - Math.abs(x)) * smooth(0, 0.1, D / 2 - Math.abs(z));
+    let h = 0.032 * edge;
+    // each button pulls the surface down into a deep dimple
+    for (const [bx, bz] of buttons) {
+      const r2 = ((x - bx) ** 2 + (z - bz) ** 2) / 0.0028;
+      if (r2 < 9) h -= 0.036 * Math.exp(-r2) * edge;
+    }
+    pos.setY(i, y + h * up * up - (1 - edge) * 0.018 * up);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+const benchBoxes = []; // things you can't walk through (benches, podiums)
+const benches = [];    // each bench, for sitting on
 function addBench(x, z) {
   const bench = new THREE.Group();
   const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.6), benchSeatMat);
   seat.position.y = 0.42;
   bench.add(seat);
+  const cushion = new THREE.Mesh(cushionGeo, cushionMat);
+  cushion.position.y = 0.48 + 0.035;
+  bench.add(cushion);
   for (const sx of [-1.1, 1.1]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.56), benchLegMat);
     leg.position.set(sx, 0.18, 0);
@@ -233,6 +273,9 @@ function addBench(x, z) {
   bench.position.set(x, 0, z);
   scene.add(bench);
   benchBoxes.push(new THREE.Box2(new THREE.Vector2(x - 1.55, z - 0.65), new THREE.Vector2(x + 1.55, z + 0.65)));
+  const info = { x, z, group: bench, fade: 0 };
+  bench.traverse((m) => { if (m.isMesh) m.userData.bench = info; });
+  benches.push(info);
 }
 
 // ── Where you're allowed to walk ─────────────────────────────
@@ -355,8 +398,8 @@ function buildFrame(outerW, outerH, style) {
 let frameCount = 0;
 
 // ── Ceiling track lights ─────────────────────────────────────
-// A slim dark track runs along the ceiling parallel to each hung wall, with one
-// row of three white spotlights per painting angled down at it (the source of its light pool).
+// A white track runs along the ceiling over each hung wall stretch, with one
+// spotlight per painting angled down at it (the source of its light pool).
 const TRACK_OUT = 1.8;   // how far the track sits from the wall
 const trackMat = new THREE.MeshStandardMaterial({ color: 0xf1f0ec, roughness: 0.55 }); // white, like the ceiling
 // Matte white with a little shading baked in (darker toward the back, fine cooling
@@ -486,8 +529,8 @@ function hangRoom(room, segments, bounds) {
       // (enlarged) plaque's footprint: the pair is centred and clears columns/doorways.
       const t = seg.a + dir * spacing * (k + 0.5) - PLAQUE_FOOTPRINT / 2;
       // leave room beside each piece for its plaque
-      hangArtwork(list[n++], seg.wall, t, THREE.MathUtils.clamp(spacing - PLAQUE_FOOTPRINT - 0.5, 1.3, 2.4), 2.0, bounds);
       ts.push(t);
+      hangArtwork(list[n++], seg.wall, t, THREE.MathUtils.clamp(spacing - PLAQUE_FOOTPRINT - 0.5, 1.3, 2.4), 2.0, bounds);
     }
     // one ceiling track over this stretch, a little longer than its paintings
     addTrack(seg.wall, Math.min(...ts) - 0.7, Math.max(...ts) + 0.7);
@@ -497,7 +540,7 @@ function hangRoom(room, segments, bounds) {
 function hangArtwork(art, wall, t, maxW, maxH, bounds) {
   const group = addOnWall(wall, new THREE.Group(), t, 0, HANG_HEIGHT); // group's z=0 is the wall surface
   // a row of three spotlights over each painting, all aimed at it
-  for (const dt of [-0.45, 0, 0.45]) addSpotFixture(wall, t + dt, group.position);
+  addSpotFixture(wall, t, group.position); // one spotlight on the ceiling track, aimed at it
 
   // Pool of light on the wall above/around the piece (a cheap stand-in for a spotlight)
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.4), spotPoolMat);
@@ -610,21 +653,390 @@ function hangArtwork(art, wall, t, maxW, maxH, bounds) {
   );
 }
 
+// ── Podiums with books (listed in books.json) ────────────────
+// White plinths in the middle of a room, each with a large book lying on top.
+// Walk near one and a small pulsing ring appears over the book; click it for a
+// top-down view, click again to open it, then click/swipe to turn the pages.
+const PODIUM_W = 0.82, PODIUM_D = 0.62, PODIUM_H = 0.78; // low enough to see the paintings over it from the bench
+const podiumMat = new THREE.MeshStandardMaterial({ color: 0xf6f5f1, roughness: 0.85, emissive: 0xffffff, emissiveIntensity: 0.06 });
+const podiums = [];
+// White ring with a soft grey shadow round it, so it shows up on the white podium
+const ringTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d');
+  const r = 190;
+  g.lineWidth = 30;
+  g.shadowColor = 'rgba(40,35,30,0.6)';
+  g.shadowBlur = 28;
+  g.strokeStyle = '#ffffff';
+  g.beginPath(); g.arc(256, 256, r, 0, Math.PI * 2); g.stroke();
+  g.shadowColor = 'transparent';
+  g.beginPath(); g.arc(256, 256, r, 0, Math.PI * 2); g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAniso;
+  return t;
+})();
+const bookTargets = []; // meshes you can click to look at a book
+
+// The "you can click this" ring: flat on the screen (always facing you), pulsing.
+// owner.ring / owner.pulse are set; the mesh is tagged so a click on it counts.
+function addRing(owner, kind) {
+  const ring = new THREE.Group();
+  const ringMat = new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, opacity: 0.8, depthWrite: false, depthTest: false, toneMapped: false });
+  const ringGeo = new THREE.PlaneGeometry(0.15, 0.15);
+  const steady = new THREE.Mesh(ringGeo, ringMat);
+  const pulse = new THREE.Mesh(ringGeo, ringMat.clone());
+  ring.add(steady, pulse);
+  for (const m of [steady, pulse]) {
+    m.renderOrder = 5;
+    m.userData[kind] = owner;
+    m.userData.isRing = true;
+  }
+  ring.visible = false;
+  scene.add(ring);
+  owner.ring = ring;
+  owner.pulse = pulse;
+}
+{
+  const perRoom = {};
+  for (const info of books) {
+    const r = Math.max(0, rooms.findIndex((room) => room.name === info.room));
+    (perRoom[r] ||= []).push(info);
+  }
+  for (const [r, list] of Object.entries(perRoom)) {
+    list.forEach((info, j) => {
+      // centred in the room, between the bench and the far wall; more podiums line up across it
+      const x = roomCX(+r) + (j - (list.length - 1) / 2) * 3.2;
+      const z = 1.1;
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      group.rotation.y = Math.PI / 2; // the book's top points away from the doorway you arrive by
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(PODIUM_W, PODIUM_H, PODIUM_D), podiumMat);
+      plinth.position.y = PODIUM_H / 2;
+      plinth.castShadow = true;
+      group.add(plinth);
+      // soft contact shadow on the floor
+      const shadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(PODIUM_W + 0.35, PODIUM_D + 0.35),
+        new THREE.MeshBasicMaterial({ map: canvasShadowTex, transparent: true, opacity: 0.22, depthWrite: false })
+      );
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.004;
+      group.add(shadow);
+
+      const pages = (info.pages || []).map((f) => import.meta.env.BASE_URL + encodeURIComponent(info.folder) + '/' + encodeURIComponent(webName(f)));
+      const book = new Book({ ...info, pages }, { author: ARTIST, aniso: maxAniso, fontsReady });
+      book.group.position.y = PODIUM_H;
+      book.group.rotation.y = 0.04; // not perfectly square, like it was just put down
+      group.add(book.group);
+      scene.add(group);
+
+      const podium = { info, group, book, x, z, fade: 0 };
+      addRing(podium, 'podium');
+      group.traverse((m) => { if (m.isMesh && m !== shadow) { m.userData.podium = podium; bookTargets.push(m); } });
+      podiums.push(podium);
+      // can't walk through it (the group is turned 90°, so its width runs along z)
+      benchBoxes.push(new THREE.Box2(new THREE.Vector2(x - PODIUM_D / 2 - 0.45, z - PODIUM_W / 2 - 0.45), new THREE.Vector2(x + PODIUM_D / 2 + 0.45, z + PODIUM_W / 2 + 0.45)));
+    });
+  }
+}
+
+function pickBench(e) {
+  const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+  clickRay.setFromCamera(ndc, camera);
+  const hit = clickRay.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object !== floorMarker);
+  return hit?.object.userData.bench ?? null;
+}
+
+function pickBook(e) {
+  if (!bookTargets.length) return null;
+  const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+  clickRay.setFromCamera(ndc, camera);
+  // the nearest thing hit must be part of a podium (so walls and paintings block it)
+  const hit = clickRay.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object !== floorMarker);
+  return hit?.object.userData.podium ?? null;
+}
+
+const _ringV = new THREE.Vector3();
+for (const b of benches) addRing(b, 'bench');
+
+// Rings show whenever a podium or bench is on screen and you're within reach of it.
+const RING_RANGE = { podium: 5, bench: 5.5 }; // metres
+const _ndc = new THREE.Vector3();
+function inView(point, kind) {
+  if (Math.hypot(camera.position.x - point.x, camera.position.z - point.z) > RING_RANGE[kind]) return false;
+  _ndc.copy(point).project(camera);
+  return _ndc.z < 1 && Math.abs(_ndc.x) < 0.95 && Math.abs(_ndc.y) < 0.95;
+}
+
+function animateRing(o, t, dt, want) {
+  o.fade = THREE.MathUtils.clamp(o.fade + (want ? dt : -dt) * 3, 0, 1);
+  o.ring.visible = o.fade > 0;
+  if (!o.ring.visible) return false;
+  o.ring.quaternion.copy(camera.quaternion);
+  // keep the same size on screen however far away it is (like a 2D marker)
+  o.ring.scale.setScalar(Math.max(0.35, camera.position.distanceTo(o.ring.position) * 0.55)); // ≈ 36px across
+  // a ripple spreads out from the ring, over and over
+  const ph = (t % 1.6) / 1.6;
+  o.pulse.scale.setScalar(1 + ph * 0.9);
+  o.pulse.material.opacity = (1 - ph) * 0.6 * o.fade;
+  o.ring.children[0].material.opacity = (0.8 + 0.2 * Math.sin(t * 3.9)) * o.fade;
+  return true;
+}
+
+function updateRings(dt) {
+  const t = performance.now() / 1000;
+  for (const p of podiums) {
+    if (reading) p.fade = 0;
+    // centre it on the book's edge, on the side facing the camera
+    const local = p.book.group.worldToLocal(_ringV.copy(camera.position));
+    const dx = local.x, dz = local.z;
+    const k = Math.min((COVER_W / 2) / Math.max(Math.abs(dx), 1e-6), (COVER_H / 2) / Math.max(Math.abs(dz), 1e-6));
+    p.book.group.localToWorld(p.ring.position.set(dx * k, 0.022, dz * k));
+    animateRing(p, t, dt, !reading && !sitting && inView(p.ring.position, 'podium')); // none while you sit and look
+  }
+
+  let labelFor = null;
+  for (const b of benches) {
+    if (reading || sitting) b.fade = 0;
+    // on the cushion, level with you along the bench
+    b.ring.position.set(THREE.MathUtils.clamp(camera.position.x, b.x - 0.8, b.x + 0.8), 0.6, b.z);
+    if (!inView(b.ring.position, 'bench')) b.ring.position.x = b.x; // bench only partly in view: use its middle
+    if (!animateRing(b, t, dt, !reading && !sitting && inView(b.ring.position, 'bench'))) continue;
+    if (!labelFor || b.fade > labelFor.fade) labelFor = b;
+  }
+  // the word "Sit" just to the right of the ring
+  const label = $('sit-label');
+  label.classList.toggle('hidden', !labelFor);
+  if (labelFor) {
+    const c = labelFor.ring.position.clone().project(camera);
+    const edge = labelFor.ring.position.clone().addScaledVector(_ringV.set(1, 0, 0).applyQuaternion(camera.quaternion), 0.075 * labelFor.ring.scale.x).project(camera);
+    const px = ((c.x + 1) / 2) * window.innerWidth, py = ((1 - c.y) / 2) * window.innerHeight;
+    const r = Math.abs(edge.x - c.x) / 2 * window.innerWidth;
+    label.style.transform = `translate(${px + r + 8}px, ${py}px) translateY(-50%)`;
+    label.style.opacity = labelFor.fade;
+    label.bench = labelFor;
+  }
+}
+
+// ── Sitting on a bench ───────────────────────────────────────
+// You sit facing into the room (away from the windows), toward the wall of paintings.
+// Drag to look around; walk (or ×) to stand up.
+const SIT_EYE = 1.05; // seated eye height
+let sitting = null; // { bench }
+const wrapAngle = (a) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+
+function sitOn(bench) {
+  const x = THREE.MathUtils.clamp(camera.position.x, bench.x - 0.8, bench.x + 0.8);
+  const seat = new THREE.Vector3(x, EYE_HEIGHT, bench.z + 0.05);
+  const toYaw = yaw + wrapAngle(Math.PI - yaw); // facing +z
+  // 1) walk over to the seat, swinging round to face the wall of paintings…
+  // 2) …then sink straight down to sitting height
+  flight = {
+    from: { pos: camera.position.clone(), yaw, pitch },
+    to: { pos: seat, yaw: toYaw, pitch: 0 },
+    t: 0, start: performance.now(),
+    duration: THREE.MathUtils.clamp(0.8 + camera.position.distanceTo(seat) * 0.15, 0.9, 1.8),
+    plaque: null,
+    next: stage({ pos: new THREE.Vector3(x, SIT_EYE, bench.z + 0.05), yaw: toYaw, pitch: -0.1 }, 0.7),
+  };
+  sitting = { bench };
+  activePlaque = null;
+  velocity.set(0, 0, 0);
+  document.body.classList.add('sitting');
+}
+
+function standUp() {
+  if (!sitting) return;
+  const b = sitting.bench;
+  sitting = null;
+  document.body.classList.remove('sitting');
+  // rise straight up, then step forward off the bench
+  const step = stage({ pos: new THREE.Vector3(camera.position.x, EYE_HEIGHT, b.z + 0.85), yaw, pitch: 0 }, 0.55);
+  flight = riseFirst(step);
+}
+
+// A glide that starts from wherever the camera is when its turn comes
+function stage(to, duration, extra = {}) {
+  return { from: null, to, t: 0, start: 0, duration, plaque: null, standing: true, ...extra };
+}
+// Getting up from a bench: slide straight up to standing height, then do `next`
+function riseFirst(next) {
+  next.from = null; next.start = 0;
+  const up = camera.position.clone();
+  up.y = EYE_HEIGHT;
+  return { ...stage({ pos: up, yaw, pitch }, 0.6), next };
+}
+// leaving the bench some other way (clicking a painting or the floor)
+function leaveSeat() {
+  sitting = null;
+  document.body.classList.remove('sitting');
+}
+
+$('sit-label').addEventListener('click', () => { if ($('sit-label').bench) sitOn($('sit-label').bench); });
+$('sit-close').addEventListener('click', standUp);
+window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && sitting && !reading) standUp(); });
+
+// ── Reading a book ───────────────────────────────────────────
+// reading = { podium, stage: 'top' | 'open', saved: {pos, yaw, pitch}, img, leaving }
+let reading = null;
+let camGlide = null; // camera glide while reading (position + full rotation)
+const isPagewise = () => camera.aspect < 0.9; // tall screens show one page at a time
+
+function bookFrame(kind) {
+  const book = reading.podium.book;
+  const sizes = { closed: [0.34, 0.45, 0.5, 0.55], spread: [0.68, 0.45, 0.94, 0.74], left: [0.33, 0.44, 0.92, 0.7], right: [0.33, 0.44, 0.92, 0.7] };
+  const [w, h, fillW, fillH] = sizes[kind];
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+  const dist = Math.max(h / fillH / (2 * Math.tan(vFov / 2)), w / fillW / (2 * Math.tan(hFov / 2)));
+  const c = book.focus(kind);
+  // nudge up a little so the caption at the bottom doesn't cover the pages
+  const up = book.upDirection();
+  c.addScaledVector(up, -dist * Math.tan(vFov / 2) * 0.06);
+  const pos = c.clone().add(new THREE.Vector3(0, dist, 0));
+  const m = new THREE.Matrix4().lookAt(pos, c, up);
+  return { pos, quat: new THREE.Quaternion().setFromRotationMatrix(m) };
+}
+
+function glideCamera(to, duration, onDone) {
+  camGlide = { fromPos: camera.position.clone(), fromQ: camera.quaternion.clone(), to, start: performance.now(), duration, onDone };
+}
+
+function currentBookView() {
+  if (reading.stage === 'top') return 'closed';
+  if (!isPagewise()) return 'spread';
+  return reading.podium.book.locate(reading.img).side;
+}
+
+function enterBook(podium) {
+  reading = {
+    podium, stage: 'top', img: 0, leaving: false,
+    saved: { pos: camera.position.clone(), yaw, pitch },
+  };
+  flight = null; activePlaque = null; velocity.set(0, 0, 0); keys.clear(); joy.x = joy.y = 0;
+  floorMarker.visible = false;
+  podium.book.loadPages();
+  document.body.classList.add('reading');
+  glideCamera(bookFrame('closed'), 1.4);
+  updateBookUI();
+}
+
+function openBook() {
+  const book = reading.podium.book;
+  reading.stage = 'open';
+  reading.img = 0;
+  book.setTurned(1);
+  glideCamera(bookFrame(currentBookView()), 1.2);
+  updateBookUI();
+}
+
+function turnPage(dir) {
+  if (!reading || reading.leaving) return;
+  const book = reading.podium.book;
+  if (reading.stage === 'top') { if (dir > 0) openBook(); return; }
+  const last = Math.max(0, book.count - 1);
+  if (isPagewise()) {
+    if (dir < 0 && reading.img === 0) return closeBook();
+    reading.img = THREE.MathUtils.clamp(reading.img + dir, 0, last);
+    const { turned } = book.locate(reading.img);
+    book.setTurned(turned);
+    glideCamera(bookFrame(currentBookView()), 0.7);
+  } else {
+    if (dir < 0 && book.turned <= 1) return closeBook();
+    book.setTurned(book.turned + dir);
+    // keep the phone page index in step, in case the screen is rotated
+    reading.img = Math.max(0, Math.min(last, 2 * (book.turned - 1) - 1));
+  }
+  updateBookUI();
+}
+
+function closeBook() {
+  reading.stage = 'top';
+  reading.podium.book.setTurned(0);
+  glideCamera(bookFrame('closed'), 1.0);
+  updateBookUI();
+}
+
+function leaveBook() {
+  if (!reading || reading.leaving) return;
+  const { saved, podium } = reading;
+  reading.leaving = true;
+  podium.book.setTurned(0);
+  const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-saved.pitch, -saved.yaw, 0, 'YXZ'));
+  glideCamera({ pos: saved.pos, quat }, 1.2, () => {
+    yaw = saved.yaw; pitch = saved.pitch;
+    camera.rotation.set(-pitch, -yaw, 0);
+    reading = null;
+  });
+  document.body.classList.remove('reading');
+  updateBookUI();
+}
+
+function updateBookUI() {
+  const ui = $('book-ui');
+  ui.classList.toggle('hidden', !reading || reading.leaving);
+  if (!reading) return;
+  const book = reading.podium.book;
+  $('book-title').textContent = book.info.title || '';
+  const verb = isTouch ? 'Tap' : 'Click';
+  let hint;
+  if (reading.stage === 'top') hint = `${verb} the book to open it`;
+  else if (!book.count) hint = 'Drawings coming soon';
+  else if (isPagewise()) hint = `${reading.img + 1} of ${book.count} · ${isTouch ? 'tap or swipe' : 'click'} to turn`;
+  else {
+    const left = 2 * (book.turned - 1), right = left + 1; // 1-based numbers of the drawings showing
+    const shown = [left, right].filter((n) => n >= 1 && n <= book.count);
+    hint = `${shown.join('–')} of ${book.count} · ${isTouch ? 'tap or swipe' : 'click or ← →'} to turn`;
+  }
+  $('book-hint').textContent = hint;
+}
+
+function updateReading() {
+  if (!camGlide) return;
+  const g = camGlide;
+  const t = Math.min((performance.now() - g.start) / 1000 / g.duration, 1);
+  const s = easeInOut(t);
+  camera.position.lerpVectors(g.fromPos, g.to.pos, s);
+  camera.quaternion.slerpQuaternions(g.fromQ, g.to.quat, s);
+  if (t >= 1) {
+    camGlide = null;
+    g.onDone?.();
+  }
+}
+
+$('book-close').addEventListener('click', leaveBook);
+window.addEventListener('keydown', (e) => {
+  if (!reading || reading.leaving) return;
+  if (e.code === 'Escape') leaveBook();
+  else if (['ArrowRight', 'KeyD', 'Space', 'Enter', 'PageDown'].includes(e.code)) turnPage(1);
+  else if (['ArrowLeft', 'KeyA', 'PageUp'].includes(e.code)) turnPage(-1);
+  else return;
+  e.preventDefault();
+});
+
 // ── Looking around: click/touch and drag ─────────────────────
 let yaw = 0, pitch = 0;
 let dragging = null;
 const el = renderer.domElement;
 el.addEventListener('pointerdown', (e) => {
-  dragging = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
+  dragging = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, moved: 0 };
   el.setPointerCapture(e.pointerId);
 });
 el.addEventListener('pointermove', (e) => {
   if (!dragging || e.pointerId !== dragging.id) {
     // Not dragging: show a pointer hand when hovering a painting
     if (e.pointerType === 'mouse') {
-      const art = pickArt(e);
-      const spot = art ? null : pickFloor(e);
-      el.style.cursor = art || spot ? 'pointer' : '';
+      if (reading) {
+        el.style.cursor = reading.stage === 'top' ? (pickBook(e) ? 'pointer' : '') : 'pointer';
+        return;
+      }
+      const book = pickBook(e) || (!sitting && pickBench(e));
+      const art = book ? null : pickArt(e);
+      const spot = book || art ? null : pickFloor(e);
+      el.style.cursor = book || art || spot ? 'pointer' : '';
       floorMarker.visible = !!spot;
       if (spot) floorMarker.position.set(spot.x, 0.012, spot.z);
     }
@@ -635,7 +1047,8 @@ el.addEventListener('pointermove', (e) => {
   dragging.x = e.clientX;
   dragging.y = e.clientY;
   if (dragging.moved < 6) return; // still might be a click
-  flight = null; // dragging takes over from a click-to-view glide
+  if (reading) return; // reading: no looking around (a sideways swipe turns the page)
+  if (!flight?.standing) flight = null; // dragging takes over from a click-to-view glide
   activePlaque = null; // and leaves viewing mode
   el.classList.add('dragging');
   const speed = e.pointerType === 'touch' ? 0.006 : 0.004;
@@ -645,9 +1058,23 @@ el.addEventListener('pointermove', (e) => {
 });
 el.addEventListener('pointerup', (e) => {
   const wasClick = dragging && dragging.moved < 6;
+  const swipe = dragging ? e.clientX - dragging.sx : 0;
   dragging = null;
   el.classList.remove('dragging');
+  if (reading) {
+    if (reading.leaving) return;
+    if (wasClick && clickedFloor(e)) return leaveBook(); // click the floor to go back to the gallery
+    if (reading.stage === 'top') {
+      if (wasClick && pickBook(e) === reading.podium) openBook();
+    } else if (Math.abs(swipe) > 40) turnPage(swipe < 0 ? 1 : -1); // swipe left → next page
+    else if (wasClick) turnPage(e.clientX > window.innerWidth / 2 ? 1 : -1); // right half → next
+    return;
+  }
   if (wasClick) {
+    const book = pickBook(e);
+    if (book) return enterBook(book);
+    const bench = !sitting && pickBench(e);
+    if (bench) return sitOn(bench);
     const hit = pickArt(e);
     if (hit) flyTo(hit.userData.view);
     else {
@@ -685,9 +1112,20 @@ function pickFloor(e) {
   return isFree(hit.point.x, hit.point.z) ? hit.point : null;
 }
 
+// Did the click land on the floor (and not the book, podium or anything else)?
+function clickedFloor(e) {
+  const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+  clickRay.setFromCamera(ndc, camera);
+  const hit = clickRay.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object !== floorMarker && !h.object.userData.isRing);
+  return hit?.object === floor;
+}
+
 function walkTo(point) {
+  const wasSitting = !!sitting;
+  leaveSeat();
   // Route through doorways when the spot is in another room
   const path = [camera.position.clone()];
+  if (wasSitting) path[0].y = EYE_HEIGHT; // the walk starts once you've stood up
   const x0 = camera.position.x, x1 = point.x;
   const doors = doorXs.filter((x) => (x - x0) * (x - x1) < 0).sort((a, b) => (x1 > x0 ? a - b : b - a));
   for (const xb of doors) {
@@ -707,6 +1145,7 @@ function walkTo(point) {
     duration: THREE.MathUtils.clamp(0.5 + length * 0.18, 0.7, 4),
     plaque: null,
   };
+  if (wasSitting) flight = riseFirst(flight); // stand up first, then walk
   activePlaque = null;
   velocity.set(0, 0, 0);
   floorMarker.visible = false;
@@ -742,6 +1181,8 @@ function phoneLayout() {
 const isCompact = () => window.innerWidth < 700 || camera.aspect < 0.9 || (isTouch && window.innerHeight < 500);
 
 function flyTo(view) {
+  const wasSitting = !!sitting;
+  leaveSeat();
   const center = view.center.getWorldPosition(new THREE.Vector3());
   const vFov = THREE.MathUtils.degToRad(camera.fov);
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
@@ -790,10 +1231,14 @@ function flyTo(view) {
     duration: THREE.MathUtils.clamp(0.7 + travel * 0.12, 0.8, 2.2),
     plaque: view.plaque,
   };
+  if (wasSitting) flight = riseFirst(flight); // stand up first, then go to the painting
   velocity.set(0, 0, 0);
 }
 
 function updateFlight() {
+  // a later stage starts from wherever the previous one left the camera
+  if (!flight.from) flight.from = { pos: camera.position.clone(), yaw, pitch };
+  if (!flight.start) flight.start = performance.now();
   // timed by the clock (not frames), so it always lands on time
   flight.t = Math.min((performance.now() - flight.start) / 1000 / flight.duration, 1);
   const s = easeInOut(flight.t);
@@ -804,14 +1249,14 @@ function updateFlight() {
   camera.rotation.set(-pitch, -yaw, 0);
   if (flight.t >= 1) {
     activePlaque = flight.plaque; // arrived: viewing mode, plaque grows
-    flight = null;
+    flight = flight.next || null;
   }
 }
 
 // ── Walking: keyboard + on-screen arrows share one set of keys ─
 const keys = new Set();
 const isTyping = () => document.activeElement?.tagName === 'INPUT';
-window.addEventListener('keydown', (e) => { if (!isTyping()) keys.add(e.code); });
+window.addEventListener('keydown', (e) => { if (!isTyping() && !reading) keys.add(e.code); });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 
@@ -885,7 +1330,8 @@ function move(dt) {
 
   // Gliding to a painting? Any walk/turn key cancels it.
   const joyMoving = Math.abs(joy.x) + Math.abs(joy.y) > 0;
-  if (fwd || strafe || turn || joyMoving) { flight = null; activePlaque = null; } // walking leaves viewing mode
+  if (sitting && (fwd || strafe || joyMoving)) standUp(); // walking off gets you up first
+  else if ((fwd || strafe || turn || joyMoving) && !sitting && !flight?.standing) { flight = null; activePlaque = null; } // walking leaves viewing mode
   if (flight) return updateFlight();
 
   yaw += turn * TURN_SPEED * dt;
@@ -904,7 +1350,7 @@ function move(dt) {
 
   // Stay inside the rooms / doorways and slide around benches
   const free = isFree;
-  if (!free(p.x, p.z)) {
+  if (!free(p.x, p.z) && free(prev.x, prev.z)) { // (already inside something? let you walk out)
     if (free(prev.x, p.z)) p.x = prev.x;
     else if (free(p.x, prev.z)) p.z = prev.z;
     else { p.x = prev.x; p.z = prev.z; }
@@ -916,7 +1362,7 @@ function move(dt) {
   bobPhase += speed * dt * 2.2;
   const eyeY = EYE_HEIGHT + Math.sin(bobPhase) * 0.02 * Math.min(speed / 3, 1);
   // eases back up after a (lowered) phone viewing position — but not while still viewing
-  if (!activePlaque) p.y += (eyeY - p.y) * Math.min(1, dt * 5);
+  if (!activePlaque && !sitting) p.y += (eyeY - p.y) * Math.min(1, dt * 5);
 
   camera.rotation.set(-pitch, -yaw, 0);
 }
@@ -981,6 +1427,7 @@ $('panel-close').addEventListener('click', closePanel);
 $('panel-backdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePanel(); });
 window.addEventListener('keydown', (e) => { if (e.code === 'Escape') closePanel(); });
 
+
 $('btn-fullscreen').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen?.();
@@ -993,7 +1440,10 @@ renderer.shadowMap.needsUpdate = true; // benches are placed; draw the sun's sha
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  move(dt);
+  if (reading) updateReading();
+  else move(dt);
+  for (const p of podiums) p.book.update();
+  updateRings(dt);
   updatePlaques(dt);
   renderer.render(scene, camera);
 });
@@ -1002,6 +1452,14 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  // reading: re-frame the book for the new screen shape
+  if (reading && !reading.leaving) {
+    const f = bookFrame(currentBookView());
+    camGlide = null;
+    camera.position.copy(f.pos);
+    camera.quaternion.copy(f.quat);
+    updateBookUI();
+  }
 });
 
 // Local development only (never in the built site): window.__gallery.goTo(x, z, yaw)
@@ -1009,6 +1467,12 @@ if (import.meta.env.DEV) {
   window.__gallery = {
     goTo(x, z, y = yaw, p = 0) { flight = null; camera.position.set(x, EYE_HEIGHT, z); yaw = y; pitch = p; },
     roomCX,
+    podiums,
+    benches,
+    get sitting() { return sitting; },
+    enterBook,
+    turnPage,
+    leaveBook,
     camera,
     scene,
     renderer,

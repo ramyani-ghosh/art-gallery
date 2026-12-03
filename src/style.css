@@ -133,3 +133,35 @@ body:not(.touch) .for-touch, body.touch .for-desktop { display: none; }
   #panel td { padding: 0 0 0.6rem; }
   #dpad { grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(2, 48px); }
 }
+
+/* ── Reading a book ─────────────────────── */
+#book-close { position: fixed; top: 16px; left: 16px; z-index: 11; }
+#book-caption {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 9;
+  width: max-content; max-width: calc(100vw - 32px); text-align: center;
+  padding: 0.5rem 1rem; border-radius: 2px;
+  background: rgba(255, 255, 255, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.1);
+  font-family: Jost, "Century Gothic", Futura, "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+  color: #1d1d1b; pointer-events: none;
+}
+#book-title { font-weight: 700; font-size: 0.92rem; letter-spacing: 0.02em; }
+#book-hint { font-weight: 300; font-size: 0.78rem; margin-top: 0.1rem; }
+/* while reading, the walking controls step aside */
+body.reading #joystick, body.reading #dpad, body.reading #view-card { display: none !important; }
+
+/* ── Benches: "Sit" label + sitting mode ── */
+#sit-label {
+  position: fixed; left: 0; top: 0; z-index: 8;
+  border: none; cursor: pointer; padding: 0.3rem 0.2rem; background: none;
+  font-family: Jost, "Century Gothic", Futura, "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+  font-size: 0.95rem; font-weight: 400; letter-spacing: 0.06em; color: #fff;
+  /* soft shadow so the white text reads on the pale floor and walls */
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.35);
+  -webkit-tap-highlight-color: transparent;
+}
+#sit-ui { display: none; }
+body.sitting #sit-ui { display: block; }
+body.reading #sit-ui { display: none; }
+#sit-close { position: fixed; top: 16px; left: 16px; z-index: 11; }
+
