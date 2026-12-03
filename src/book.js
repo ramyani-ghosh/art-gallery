@@ -19,6 +19,7 @@ const TURN_TIME = 0.95, COVER_TIME = 1.15;
 const PX_W = 768, PX_H = 1024; // page texture size
 
 const FONT = 'Jost, "Century Gothic", Futura, "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+const HAND = '"Annie Use Your Telescope", "Patrick Hand", "Segoe Print", "Bradley Hand", cursive'; // captions
 const PAPER = '#f7f2e6';
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -157,8 +158,8 @@ function drawPage(img, number, spineOnLeft, note, caption) {
     g.globalCompositeOperation = 'source-over';
     if (caption) {
       // the sketch's name, centred just below it
-      g.fillStyle = '#141310';
-      g.font = `500 32px ${FONT}`;
+      g.fillStyle = '#1a1814';
+      g.font = `400 46px ${HAND}`; // handwritten, like a note pencilled under the drawing
       g.textAlign = 'center';
       g.fillText(caption, PX_W / 2, m + (bh + h) / 2 + 52, PX_W - 2 * m);
     }
@@ -432,7 +433,11 @@ export class Book {
     this.loaded = true;
     const set = (leaf, face, c) => {
       const mat = leaf[face].material;
-      mat.map = mat.emissiveMap = toTexture(c, this.aniso);
+      const tex = toTexture(c, this.aniso);
+      // read up close and a little shrunk: skip mipmaps, which would blur the ink lines
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
+      mat.map = mat.emissiveMap = tex;
       mat.needsUpdate = true;
     };
     if (!this.count) {
@@ -445,8 +450,12 @@ export class Book {
       const img = new Image();
       img.decoding = 'async';
       img.onload = () => {
-        const c = drawPage(img, i + 1, isFront, null, this.captions[i]);
-        set(leaf, isFront ? 'front' : 'back', isFront ? c : mirrored(c));
+        const draw = () => {
+          const c = drawPage(img, i + 1, isFront, null, this.captions[i]);
+          set(leaf, isFront ? 'front' : 'back', isFront ? c : mirrored(c));
+        };
+        // make sure the handwriting font has arrived before writing the caption
+        document.fonts.load('400 46px "Annie Use Your Telescope"').then(draw, draw);
       };
       img.src = url;
     });

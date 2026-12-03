@@ -32,7 +32,10 @@ const MID_X = -RWs[0] / 2 + TOTAL_W / 2;
 
 // ── Renderer, scene, camera ──────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // sharp enough, much cheaper on retina screens
+// Walking: 1.5× is sharp enough and much cheaper on retina screens.
+// Reading a book: full screen sharpness, so the drawings and captions are crisp.
+const WALK_DPR = Math.min(window.devicePixelRatio, 1.5), READ_DPR = Math.min(window.devicePixelRatio, 3);
+renderer.setPixelRatio(WALK_DPR);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1; // +20%
@@ -305,7 +308,7 @@ const spotPoolMat = new THREE.MeshBasicMaterial({
 const ARTIST = galleryInfo.artist || '';
 // Plaque text is drawn onto a texture, so wait for the web font first (max 3 s)
 const fontsReady = Promise.race([
-  Promise.all(['700 100px Jost', '400 100px Jost'].map((f) => document.fonts.load(f))),
+  Promise.all(['700 100px Jost', '500 100px Jost', '400 100px Jost', '400 100px "Annie Use Your Telescope"'].map((f) => document.fonts.load(f))),
   new Promise((r) => setTimeout(r, 3000)),
 ]).catch(() => {});
 
@@ -883,7 +886,6 @@ window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && sitting &
 // reading = { podium, stage: 'top' | 'open', saved: {pos, yaw, pitch}, img, leaving }
 let reading = null;
 let camGlide = null; // camera glide while reading (position + full rotation)
-const isPagewise = () => camera.aspect < 0.9; // tall screens show one page at a time
 
 function bookFrame(kind) {
   const book = reading.podium.book;
@@ -912,19 +914,18 @@ function glideCamera(to, duration, onDone) {
 }
 
 function currentBookView() {
-  if (reading.stage === 'top') return 'closed';
-  if (!isPagewise()) return 'spread';
-  return reading.podium.book.locate(reading.img).side;
+  return reading.stage === 'top' ? 'closed' : 'spread'; // open: always both pages, on every screen
 }
 
 function enterBook(podium) {
   reading = {
-    podium, stage: 'top', img: 0, leaving: false,
+    podium, stage: 'top', leaving: false,
     saved: { pos: camera.position.clone(), yaw, pitch },
   };
   flight = null; activePlaque = null; velocity.set(0, 0, 0); keys.clear(); joy.x = joy.y = 0;
   floorMarker.visible = false;
   podium.book.loadPages();
+  renderer.setPixelRatio(READ_DPR);
   document.body.classList.add('reading');
   glideCamera(bookFrame('closed'), 1.4);
   updateBookUI();
@@ -933,7 +934,6 @@ function enterBook(podium) {
 function openBook() {
   const book = reading.podium.book;
   reading.stage = 'open';
-  reading.img = 0;
   book.setTurned(1);
   glideCamera(bookFrame(currentBookView()), 1.2);
   updateBookUI();
@@ -943,21 +943,9 @@ function turnPage(dir) {
   if (!reading || reading.leaving) return;
   const book = reading.podium.book;
   if (reading.stage === 'top') { if (dir > 0) openBook(); return; }
-  const last = book.count; // the "The End" page comes after the last drawing
-  if (isPagewise()) {
-    if (dir < 0 && reading.img === 0) return closeBook();
-    if (dir > 0 && reading.img >= last) return leaveBook(); // past "The End": close up and go back
-    reading.img = THREE.MathUtils.clamp(reading.img + dir, 0, last);
-    const { turned } = book.locate(reading.img);
-    book.setTurned(turned);
-    glideCamera(bookFrame(currentBookView()), 0.7);
-  } else {
-    if (dir < 0 && book.turned <= 1) return closeBook();
-    if (dir > 0 && book.turned >= book.maxTurned) return leaveBook(); // past "The End": close up and go back
-    book.setTurned(book.turned + dir);
-    // keep the phone page index in step, in case the screen is rotated
-    reading.img = Math.max(0, Math.min(last, 2 * (book.turned - 1) - 1));
-  }
+  if (dir < 0 && book.turned <= 1) return closeBook();
+  if (dir > 0 && book.turned >= book.maxTurned) return leaveBook(); // past "The End": close up and go back
+  book.setTurned(book.turned + dir);
   updateBookUI();
 }
 
@@ -978,6 +966,7 @@ function leaveBook() {
     yaw = saved.yaw; pitch = saved.pitch;
     camera.rotation.set(-pitch, -yaw, 0);
     reading = null;
+    renderer.setPixelRatio(WALK_DPR);
   });
   document.body.classList.remove('reading');
   updateBookUI();
