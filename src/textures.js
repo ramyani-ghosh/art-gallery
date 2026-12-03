@@ -35,6 +35,59 @@ export function makeFloorTexture() {
   return tex;
 }
 
+/**
+ * Soft limewash / plaster wall: near-white with gentle cloudy variation and a
+ * fine grain. Used as both the color map and the bump map, so it catches light.
+ * Tiles seamlessly (blotches wrap around the edges).
+ */
+export function makePlasterTexture() {
+  const S = 1024;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const r = rng(23);
+  g.fillStyle = 'rgb(247,246,242)';
+  g.fillRect(0, 0, S, S);
+
+  // Cloudy trowel marks, drawn 9 times offset so the texture tiles seamlessly
+  const blob = (x, y, rad, color) => {
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      g.fillStyle = color;
+      g.beginPath();
+      g.ellipse(x + ox, y + oy, rad, rad * (0.4 + r() * 0.5), r() * Math.PI, 0, Math.PI * 2);
+      g.fill();
+    }
+  };
+  g.filter = 'blur(28px)';
+  for (let i = 0; i < 70; i++) {
+    const dark = r() < 0.55;
+    blob(r() * S, r() * S, 40 + r() * 170, dark ? `rgba(214,210,202,${0.03 + r() * 0.045})` : `rgba(255,255,255,${0.3 + r() * 0.3})`);
+  }
+  // Fine sweeping strokes
+  g.filter = 'blur(2px)';
+  for (let i = 0; i < 260; i++) {
+    const x = r() * S, y = r() * S, len = 30 + r() * 140, a = r() * Math.PI;
+    g.strokeStyle = r() < 0.5 ? `rgba(205,201,193,${0.035 + r() * 0.05})` : `rgba(255,255,255,${0.2 + r() * 0.2})`;
+    g.lineWidth = 2 + r() * 6;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x + Math.cos(a) * len * 0.5 + (r() - 0.5) * 30, y + Math.sin(a) * len * 0.5 + (r() - 0.5) * 30, x + Math.cos(a) * len, y + Math.sin(a) * len);
+    g.stroke();
+  }
+  // Grain
+  g.filter = 'none';
+  for (let i = 0; i < 60000; i++) {
+    const v = r() < 0.5 ? '0,0,0' : '255,255,255';
+    g.fillStyle = `rgba(${v},${0.025 + r() * 0.04})`;
+    g.fillRect(r() * S, r() * S, 1.2, 1.2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /** Soft-edged rectangle, used for patches of sunlight on the floor. */
 export function makeLightPoolTexture() {
   const c = document.createElement('canvas');
@@ -102,7 +155,7 @@ export function makeSoftShadowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-const PLAQUE_FONT = `"Century Gothic", Futura, "Avenir Next", "Helvetica Neue", Arial, sans-serif`;
+const PLAQUE_FONT = `Jost, "Century Gothic", Futura, "Avenir Next", "Helvetica Neue", Arial, sans-serif`;
 
 /**
  * Brushed-aluminium wall plaque:

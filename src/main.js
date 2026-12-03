@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { artworks, room, galleryInfo } from './artworks.js';
-import { makeFloorTexture, makeLightPoolTexture, makePlaceholderPainting, makePlaqueTexture, makeSoftShadowTexture } from './textures.js';
+import { makePlasterTexture, makeFloorTexture, makeLightPoolTexture, makePlaceholderPainting, makePlaqueTexture, makeSoftShadowTexture } from './textures.js';
 
 const { width: W, depth: D, height: H } = room;
 const EYE_HEIGHT = 1.65;
@@ -14,7 +14,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.8;
+renderer.toneMappingExposure = 0.92;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
@@ -31,8 +31,17 @@ camera.rotation.order = 'YXZ'; // yaw, then pitch
 camera.position.set(0, EYE_HEIGHT, D / 2 - 2.5);
 
 // ── Materials ────────────────────────────────────────────────
-const wallMat = new THREE.MeshStandardMaterial({ color: 0xf2f1ec, roughness: 0.95 });
-const trimMat = new THREE.MeshStandardMaterial({ color: 0xeae8e2, roughness: 0.9 });
+// Walls: white plaster. Each wall gets its own copy of the texture so the
+// pattern stays the same size (about 3 m per tile) on long and short walls.
+const plasterTex = makePlasterTexture();
+function makeWallMat(len, height) {
+  const map = plasterTex.clone();
+  map.repeat.set(len / 3, height / 3);
+  map.anisotropy = maxAniso;
+  map.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({ color: 0xffffff, map, bumpMap: map, bumpScale: 1.2, roughness: 0.92 });
+}
+const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8f7f3, roughness: 0.9 });
 const shadowLineMat = new THREE.MeshStandardMaterial({ color: 0xbdbab2, roughness: 1 });
 const brassMat = new THREE.MeshStandardMaterial({ color: 0xb8955e, metalness: 0.4, roughness: 0.45 });
 
@@ -78,7 +87,7 @@ function addOnWall(wall, mesh, t, out, y) {
 }
 
 for (const wall of walls) {
-  addOnWall(wall, new THREE.Mesh(new THREE.PlaneGeometry(wall.len, H), wallMat), 0, 0, H / 2);
+  addOnWall(wall, new THREE.Mesh(new THREE.PlaneGeometry(wall.len, H), makeWallMat(wall.len, H)), 0, 0, H / 2);
   // skirting, a thin dado line, and a cornice line near the top
   addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(wall.len, 0.14, 0.03), trimMat), 0, 0.015, 0.07);
   addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(wall.len, 0.025, 0.02), shadowLineMat), 0, 0.01, 0.95);
@@ -139,7 +148,7 @@ sun.shadow.radius = 4;
 scene.add(sun);
 
 // General sky light so nothing goes too dark
-scene.add(new THREE.HemisphereLight(0xffffff, 0xcfcac0, 0.55));
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd6d2ca, 0.8));
 
 // ── Benches ──────────────────────────────────────────────────
 const benchSeatMat = new THREE.MeshStandardMaterial({ color: 0xf5f4f0, roughness: 0.7 });
@@ -185,6 +194,11 @@ const CANVAS_STANDOFF = 0.012; // gap between the canvas back and the wall
 const canvasEdgeMat = new THREE.MeshStandardMaterial({ color: 0xf7f5ef, roughness: 0.95 });
 const canvasShadowTex = makeSoftShadowTexture();
 const ARTIST = galleryInfo.artist || '';
+// Plaque text is drawn onto a texture, so wait for the web font first (max 3 s)
+const fontsReady = Promise.race([
+  Promise.all(['700 100px Jost', '400 100px Jost'].map((f) => document.fonts.load(f))),
+  new Promise((r) => setTimeout(r, 3000)),
+]).catch(() => {});
 
 let artIndex = 0;
 artWalls.forEach((wall, w) => {
@@ -240,10 +254,11 @@ function hangArtwork(art, wall, t, maxW, maxH) {
     artMeshes.push(canvas);
 
     // Brushed-metal plaque to the right, a little below the painting's center
-    const plaqueFace = new THREE.MeshStandardMaterial({
-      map: makePlaqueTexture({ ...art, artist: art.artist || ARTIST }, maxAniso),
-      metalness: 0.25,
-      roughness: 0.45,
+    const plaqueFace = new THREE.MeshStandardMaterial({ color: 0xcfd1d4, metalness: 0.25, roughness: 0.45 });
+    fontsReady.then(() => {
+      plaqueFace.map = makePlaqueTexture({ ...art, artist: art.artist || ARTIST }, maxAniso);
+      plaqueFace.color.set(0xffffff);
+      plaqueFace.needsUpdate = true;
     });
     const plaque = new THREE.Mesh(
       new THREE.BoxGeometry(PLAQUE_W, PLAQUE_H, PLAQUE_D),
