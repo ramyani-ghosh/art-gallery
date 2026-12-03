@@ -15,7 +15,8 @@
       <div class="card">
         <h1 id="gallery-title"></h1>
         <button id="enter" class="pill">Enter gallery</button>
-        <p class="hint">Drag to look around · Arrow keys or on-screen arrows to walk</p>
+        <p class="hint for-desktop">Drag to look around · Arrow keys or on-screen arrows to walk · Click a painting to view it</p>
+        <p class="hint for-touch">Joystick to walk · Drag to look around · Tap a painting to view it</p>
       </div>
     </div>
 
@@ -42,15 +43,24 @@
         </div>
         <div id="panel-help" class="panel-body">
           <h2>How to explore</h2>
-          <table>
-            <tr><th>Look around</th><td>Click and drag (or swipe on a phone)</td></tr>
+          <!-- Computer (mouse + keyboard) -->
+          <table class="for-desktop">
+            <tr><th>Look around</th><td>Click and drag</td></tr>
             <tr><th>Walk</th><td><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd>, or the on-screen arrows</td></tr>
             <tr><th>Turn</th><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
             <tr><th>Step sideways</th><td><kbd>A</kbd> <kbd>D</kbd></td></tr>
             <tr><th>Walk faster</th><td>Hold <kbd>Shift</kbd></td></tr>
-            <tr><th>View a painting up close</th><td>Click it (or its plaque). Walk or drag to step back.</td></tr>
             <tr><th>Walk somewhere</th><td>Click a spot on the floor</td></tr>
-            <tr><th>Next room</th><td>Walk through the doorway (or click the floor beyond it)</td></tr>
+            <tr><th>View a painting up close</th><td>Click it (or its plaque). Walk or drag to step back.</td></tr>
+            <tr><th>Next room</th><td>Walk through the doorway, or click the floor beyond it</td></tr>
+          </table>
+          <!-- Phone / tablet (touch) -->
+          <table class="for-touch">
+            <tr><th>Walk</th><td>Move the joystick (bottom left) with your thumb</td></tr>
+            <tr><th>Look around</th><td>Drag anywhere else with another finger, even while walking</td></tr>
+            <tr><th>Walk somewhere</th><td>Tap a spot on the floor</td></tr>
+            <tr><th>View a painting up close</th><td>Tap it. Its details appear at the top. Walk or drag to step back.</td></tr>
+            <tr><th>Next room</th><td>Walk through the doorway, or tap the floor beyond it</td></tr>
           </table>
         </div>
       </div>
@@ -70,6 +80,24 @@
       <button data-key="ArrowRight" class="right" aria-label="Turn right">
         <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
       </button>
+    </div>
+
+    <!-- Touch joystick (phones/tablets; replaces the arrow pad) -->
+    <div id="joystick" class="hidden" aria-label="Move">
+      <svg class="joy-arrows" viewBox="0 0 100 100" aria-hidden="true">
+        <path d="M50 8 L60 20 H54 V30 H46 V20 H40 Z" />
+        <path d="M50 92 L60 80 H54 V70 H46 V80 H40 Z" />
+        <path d="M8 50 L20 40 V46 H30 V54 H20 V60 Z" />
+        <path d="M92 50 L80 40 V46 H70 V54 H80 V60 Z" />
+      </svg>
+      <div id="joy-knob"></div>
+    </div>
+
+    <!-- Phone viewing mode: the painting fills the screen, so its plaque shows here -->
+    <div id="view-card" class="hidden">
+      <div id="view-card-title"></div>
+      <div id="view-card-byline"></div>
+      <div id="view-card-medium"></div>
     </div>
 
     <script type="module" src="/src/main.js"></script>

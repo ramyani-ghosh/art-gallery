@@ -69,6 +69,7 @@ export function makeFloorTexture() {
 
 const WOOD_TONES = {
   oak:      { base: [33, 45, 52], dark: '90,55,25' },
+  maple:    { base: [34, 48, 64], dark: '125,85,45' },
   walnut:   { base: [25, 35, 26], dark: '30,18,10' },
   honey:    { base: [36, 58, 50], dark: '110,65,20' },
   mahogany: { base: [12, 45, 28], dark: '40,12,6' },
@@ -232,21 +233,6 @@ export function makeSpotPoolTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-/** Shadow strip: dark along its left edge, fading to nothing on the right. */
-export function makeEdgeShadowTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 4;
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, c.width, 0);
-  grad.addColorStop(0, 'rgba(0,0,0,1)');
-  grad.addColorStop(0.25, 'rgba(0,0,0,0.45)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, c.width, c.height);
-  return new THREE.CanvasTexture(c);
 }
 
 /** Soft blurred rectangle, used as the shadow a canvas casts on the wall. */

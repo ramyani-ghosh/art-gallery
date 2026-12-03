@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { rooms, artworks, roomSize, galleryInfo } from './artworks.js';
-import { makeSpotPoolTexture, makeWoodTexture, makeEdgeShadowTexture, makePlasterTexture, makeFloorTexture, makeLightPoolTexture, makePlaceholderPainting, makePlaqueTexture, makeSoftShadowTexture } from './textures.js';
+import { makeSpotPoolTexture, makeWoodTexture, makePlasterTexture, makeFloorTexture, makeLightPoolTexture, makePlaceholderPainting, makePlaqueTexture, makeSoftShadowTexture } from './textures.js';
+
+const $ = (id) => document.getElementById(id);
 
 const { width: MIN_RW, depth: RD, height: H } = roomSize;
 const N = rooms.length;
@@ -64,14 +66,6 @@ function makeWallMat(len, height) {
   });
 }
 const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8f7f3, roughness: 0.9 });
-// Columns + beams: a shade warmer than the walls so their edges read
-// Same warm white as the walls, but lit up a little more so it stands out
-const structureMat = new THREE.MeshStandardMaterial({ color: 0xfffaf2, roughness: 0.8, emissive: 0xfff4e6, emissiveIntensity: 0.42 });
-// Soft shadow strips (dark at one edge, fading out) used around columns and beams
-const edgeShadowMat = new THREE.MeshBasicMaterial({
-  map: makeEdgeShadowTexture(), transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide,
-});
-const shadowLineMat = new THREE.MeshStandardMaterial({ color: 0xbdbab2, roughness: 1 });
 const brassMat = new THREE.MeshStandardMaterial({ color: 0xb8955e, metalness: 0.4, roughness: 0.45 });
 
 // ── Floor + ceiling (one piece spanning every room) ──────────
@@ -109,11 +103,24 @@ function addOnWall(wall, mesh, t, out, y) {
   return mesh;
 }
 
-// Skirting, a thin dado line and a cornice line along part of a wall face
+// Wooden baseboard: light maple, grain running along its length,
+// with a thin dark reveal line where it meets the wall.
+const BASE_H = 0.16, BASE_D = 0.025;
+const baseboardTex = makeWoodTexture('maple', 7);
+function baseboardMat(len) {
+  const map = baseboardTex.clone();
+  map.repeat.set(len / 0.9, 1); // one texture tile per 90 cm
+  map.anisotropy = maxAniso;
+  map.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.5 });
+}
+const revealMat = new THREE.MeshStandardMaterial({ color: 0x3b342d, roughness: 0.9 });
+
+// Baseboard along the floor and a cornice line near the top of a wall face
 function addTrim(wall, t0, t1, { cornice = true } = {}) {
   const len = t1 - t0, mid = (t0 + t1) / 2;
-  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 0.03), trimMat), mid, 0.015, 0.07);
-  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(len, 0.025, 0.02), shadowLineMat), mid, 0.01, 0.95);
+  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(len, BASE_H, BASE_D), baseboardMat(len)), mid, BASE_D / 2, BASE_H / 2);
+  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(len, 0.012, BASE_D + 0.002), revealMat), mid, BASE_D / 2, BASE_H + 0.006);
   if (cornice) addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, 0.06), trimMat), mid, 0.03, H - 0.55);
 }
 
@@ -123,16 +130,6 @@ function addPlainWall(wall) {
   addTrim(wall, -wall.len / 2, wall.len / 2);
 }
 
-const COL_W = 0.55, COL_D = 0.3;
-function addPilaster(wall, t) {
-  addOnWall(wall, new THREE.Mesh(new THREE.BoxGeometry(COL_W, H, COL_D), structureMat), t, COL_D / 2, H / 2);
-  // shadow on the wall either side of the column
-  const SW = 0.5;
-  for (const side of [-1, 1]) {
-    const strip = addOnWall(wall, new THREE.Mesh(new THREE.PlaneGeometry(SW, H), edgeShadowMat), t + side * (COL_W / 2 + SW / 2), 0.004, H / 2);
-    if (side < 0) strip.rotateY(Math.PI); // dark edge always against the column
-  }
-}
 
 // A thick wall between two rooms with a doorway in the middle. Returns its two faces.
 function addDoorwayWall(xMid) {
@@ -170,7 +167,7 @@ const poolMat = new THREE.MeshBasicMaterial({
 
 // Returns any stretches of this wall left free for paintings.
 function addWindows(wall, solidMiddle = 0) {
-  // an even number, so the column sits between the middle two
+  // an even number, so the middle of the wall falls between two windows
   const count = Math.max(2, 2 * Math.round(wall.len / 7));
   const spacing = wall.len / count;
   const tAt = (i) => -wall.len / 2 + spacing * (i + 0.5);
@@ -179,10 +176,10 @@ function addWindows(wall, solidMiddle = 0) {
   const lo = count / 2 - solid / 2, hi = count / 2 + solid / 2 - 1;
   const artSegs = [];
   if (solid > 0) {
-    const col = 0.4, corner = 0.4;
+    const corner = 0.4;
     const left = lo > 0 ? tAt(lo - 1) + WIN_W / 2 + 0.3 : -wall.len / 2 + corner;
     const right = hi < count - 1 ? tAt(hi + 1) - WIN_W / 2 - 0.3 : wall.len / 2 - corner;
-    artSegs.push({ wall, a: right, b: col }, { wall, a: -col, b: left }); // right-to-left, like the others
+    artSegs.push({ wall, a: right, b: left }); // right-to-left, like the others
   }
   for (let i = 0; i < count; i++) {
     if (i >= lo && i <= hi) continue;
@@ -377,21 +374,6 @@ rooms.forEach((room, i) => {
   if (last) addPlainWall(east);
   else addDoorwayWall(cx + RW / 2 + WALL_T / 2);
 
-  // One ceiling beam down the middle of the room, resting on a column at each end
-  const BEAM_W = 0.55, BEAM_H = 0.6;
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(BEAM_W, BEAM_H, RD), structureMat);
-  beam.position.set(cx, H - BEAM_H / 2, 0);
-  scene.add(beam);
-  // shadow on the ceiling either side of the beam
-  for (const side of [-1, 1]) {
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.7, RD), edgeShadowMat);
-    strip.rotation.x = Math.PI / 2;
-    if (side < 0) strip.rotation.y = Math.PI;
-    strip.position.set(cx + side * (BEAM_W / 2 + 0.35), H - 0.004, 0);
-    scene.add(strip);
-  }
-  addPilaster(north, 0);
-  addPilaster(south, 0);
 
   addBench(cx, -1.9); // between the windows and the path through the doorways
 
@@ -408,14 +390,13 @@ rooms.forEach((room, i) => {
 
   // Wall stretches that can hold art, in the order paintings are hung:
   // west wall → back (south) wall → east wall. Each runs right-to-left.
-  const doorGap = DOOR_W / 2 + 0.35, corner = 0.4, col = 0.4;
+  const corner = 0.4;
   const sideSegs = (wall, isOuter) => (isOuter
     ? [[RD / 2 - corner, -RD / 2 + corner]]
     : [[RD / 2 - corner, RD / 2 - corner - DOOR_SEG], [-RD / 2 + corner + DOOR_SEG, -RD / 2 + corner]]);
   const segments = [
     ...sideSegs(west, first).map(([a, b]) => ({ wall: west, a, b })),
-    { wall: south, a: RW / 2 - corner, b: col },
-    { wall: south, a: -col, b: -RW / 2 + corner },
+    { wall: south, a: RW / 2 - corner, b: -RW / 2 + corner },
     ...sideSegs(east, last).map(([a, b]) => ({ wall: east, a, b })),
     ...northArt,
   ];
@@ -427,16 +408,30 @@ function hangRoom(room, segments, bounds) {
   const list = room.artworks;
   if (!list.length) return;
   const lens = segments.map((s) => Math.abs(s.a - s.b));
-  // Give each painting, one at a time, to the stretch where it would get the most wall.
-  const counts = lens.map(() => 0);
-  for (let p = 0; p < list.length; p++) {
+  // How many paintings each wall stretch holds: one per ~3.3 m (at least one).
+  // Paintings then fill the stretches in the order they're listed in artworks.json.
+  const counts = lens.map((l) => Math.max(1, Math.floor(l / 3.3)));
+  let total = counts.reduce((a, b) => a + b, 0);
+  while (total > list.length) {
+    // Too many spots: drop one from the most crowded stretch that has more than one;
+    // if every stretch has just one, leave the shortest stretch empty.
+    let pick = -1;
+    counts.forEach((c, i) => {
+      if (c > 1 && (pick < 0 || lens[i] / c < lens[pick] / counts[pick])) pick = i;
+    });
+    if (pick < 0) counts.forEach((c, i) => { if (c > 0 && (pick < 0 || lens[i] <= lens[pick])) pick = i; });
+    counts[pick]--; total--;
+  }
+  while (total < list.length) {
+    // Not enough spots: add one where it leaves the most wall per painting.
     let best = 0;
     lens.forEach((l, i) => { if (l / (counts[i] + 1) > lens[best] / (counts[best] + 1)) best = i; });
-    counts[best]++;
+    counts[best]++; total++;
   }
   let n = 0;
   segments.forEach((seg, s) => {
-    const spacing = lens[s] / Math.max(counts[s], 1);
+    if (!counts[s]) return;
+    const spacing = lens[s] / counts[s];
     const dir = Math.sign(seg.b - seg.a);
     for (let k = 0; k < counts[s]; k++) {
       // The plaque sits to the right (+t), so shift the painting left by half the
@@ -482,7 +477,7 @@ function hangArtwork(art, wall, t, maxW, maxH, bounds) {
     // Daylight comes from the window wall, so shadows fall away from it.
     // In this wall's own left/right terms, "away from the windows" is -nx.
     const away = -wall.nx;
-    addShadow(0.35, 0.13 * away, -0.1, 0.24, 0.022); // wide, soft  (in front of the dado line)
+    addShadow(0.35, 0.13 * away, -0.1, 0.24, 0.022); // wide, soft
     addShadow(0.08, 0.045 * away, -0.035, 0.2, 0.023); // tight contact shadow
 
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -535,12 +530,15 @@ function hangArtwork(art, wall, t, maxW, maxH, bounds) {
 
     // What the "click to view" camera needs to frame this piece (enlarged plaque included)
     const view = {
+      artW: outerW,
+      artH: outerH,
       width: outerW + 2 * (PLAQUE_GAP + PLAQUE_W * PLAQUE_ZOOM),
       height: outerH,
       rotY: wall.rotY,
       center: target,
       plaque,
       bounds,
+      art,
     };
     target.userData.view = plaque.userData.view = view;
     clickables.push(target, plaque);
@@ -676,16 +674,26 @@ let flight = null;
 let activePlaque = null; // the plaque enlarged in viewing mode
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+// Phones / narrow screens get a closer viewing mode with an on-screen details card
+// (also landscape phones: short screens with a touch joystick)
+const isCompact = () => window.innerWidth < 700 || camera.aspect < 0.9 || (isTouch && window.innerHeight < 500);
+
 function flyTo(view) {
   const center = view.center.getWorldPosition(new THREE.Vector3());
-  // Back off until the painting + plaque fill ~60% of the screen
   const vFov = THREE.MathUtils.degToRad(camera.fov);
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
-  const FILL = 0.6;
+  // Desktop: painting + enlarged plaque fill ~60% of the screen.
+  // Phone: the painting alone fills most of the screen, keeping clear of the
+  // details card and the joystick (top/bottom in portrait, sides in landscape).
+  const compact = isCompact();
+  const landscape = camera.aspect > 1;
+  const w = compact ? view.artW : view.width, h = compact ? view.artH : view.height;
+  const fillW = compact ? (landscape ? 0.5 : 0.9) : 0.6;
+  const fillH = compact ? (landscape ? 0.8 : 0.52) : 0.6;
   const dist = Math.max(
-    view.height / FILL / (2 * Math.tan(vFov / 2)),
-    view.width / FILL / (2 * Math.tan(hFov / 2)),
-    1.5
+    h / fillH / (2 * Math.tan(vFov / 2)),
+    w / fillW / (2 * Math.tan(hFov / 2)),
+    compact ? 0.6 : 1.5
   );
   const normal = new THREE.Vector3(Math.sin(view.rotY), 0, Math.cos(view.rotY));
   const to = center.clone().addScaledVector(normal, dist);
@@ -733,6 +741,48 @@ window.addEventListener('keydown', (e) => { if (!isTyping()) keys.add(e.code); }
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 
+// ── Touch joystick: on touch screens it replaces the arrow pad ─
+const joy = { x: 0, y: 0 }; // -1..1; y is forward
+const isTouch = window.matchMedia('(pointer: coarse)').matches;
+document.body.classList.toggle('touch', isTouch); // picks the touch or computer help text
+if (isTouch) {
+  $('dpad').classList.add('hidden');
+  $('joystick').classList.remove('hidden');
+}
+{
+  const pad = $('joystick'), knob = $('joy-knob');
+  let id = null;
+  const update = (e) => {
+    const r = pad.getBoundingClientRect();
+    const R = r.width / 2 - 22; // how far the knob can travel
+    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const d = Math.hypot(dx, dy);
+    if (d > R) { dx *= R / d; dy *= R / d; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    // small dead zone so a resting thumb doesn't drift
+    const m = Math.min(d / R, 1), dead = 0.12;
+    const k = m < dead ? 0 : (m - dead) / (1 - dead) / (m || 1);
+    joy.x = (dx / R) * k;
+    joy.y = (-dy / R) * k;
+  };
+  const end = () => {
+    id = null; joy.x = joy.y = 0;
+    knob.style.transform = '';
+    pad.classList.remove('active');
+  };
+  pad.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    id = e.pointerId;
+    try { pad.setPointerCapture(id); } catch { /* some browsers refuse; moves still arrive */ }
+    pad.classList.add('active');
+    update(e);
+  });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) update(e); });
+  pad.addEventListener('pointerup', end);
+  pad.addEventListener('pointercancel', end);
+  pad.addEventListener('lostpointercapture', end);
+}
+
 for (const btn of document.querySelectorAll('#dpad button')) {
   const code = btn.dataset.key;
   const press = (e) => { e.preventDefault(); keys.add(code); btn.classList.add('pressed'); btn.setPointerCapture(e.pointerId); };
@@ -756,7 +806,8 @@ function move(dt) {
   const boost = k('ShiftLeft', 'ShiftRight') ? 2 : 1;
 
   // Gliding to a painting? Any walk/turn key cancels it.
-  if (fwd || strafe || turn) { flight = null; activePlaque = null; } // walking leaves viewing mode
+  const joyMoving = Math.abs(joy.x) + Math.abs(joy.y) > 0;
+  if (fwd || strafe || turn || joyMoving) { flight = null; activePlaque = null; } // walking leaves viewing mode
   if (flight) return updateFlight();
 
   yaw += turn * TURN_SPEED * dt;
@@ -764,8 +815,8 @@ function move(dt) {
   // yaw grows as you turn right; camera.rotation.y = -yaw
   const forward = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
   const right = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
-  const wish = forward.multiplyScalar(fwd).add(right.multiplyScalar(strafe));
-  if (wish.lengthSq() > 0) wish.normalize();
+  const wish = forward.multiplyScalar(fwd + joy.y).add(right.multiplyScalar(strafe + joy.x));
+  if (wish.lengthSq() > 1) wish.normalize(); // the joystick can ask for less than full speed
   velocity.addScaledVector(wish, ACCEL * boost * dt);
   velocity.multiplyScalar(Math.exp(-DAMPING * dt));
 
@@ -791,17 +842,29 @@ function move(dt) {
 }
 
 // ── Viewing mode: the clicked painting's plaque grows so it's easy to read ─
+let cardFor = null;
+function updateViewCard() {
+  const art = activePlaque && isCompact() ? activePlaque.userData.view.art : null;
+  if (art === cardFor) return;
+  cardFor = art;
+  $('view-card').classList.toggle('hidden', !art);
+  if (!art) return;
+  $('view-card-title').textContent = art.title || 'Untitled';
+  $('view-card-byline').textContent = [art.artist || ARTIST, art.year].filter(Boolean).join(', ');
+  $('view-card-medium').textContent = art.medium || '';
+}
+
 function updatePlaques(dt) {
+  updateViewCard();
   const ease = 1 - Math.exp(-8 * dt);
   for (const p of plaques) {
-    const target = p === activePlaque ? PLAQUE_ZOOM : 1;
+    const target = p === activePlaque && !isCompact() ? PLAQUE_ZOOM : 1;
     const s = THREE.MathUtils.lerp(p.scale.x, target, ease);
     p.scale.set(s, s, 1);
     p.position.x = p.userData.left + (PLAQUE_W * s) / 2;
   }
 }
 
-const $ = (id) => document.getElementById(id);
 
 // ── Menu: start screen, info, help, fullscreen ───────────────
 document.title = galleryInfo.title;

@@ -1,10 +1,10 @@
 {
   "Room 1": [
     {
-      "file": "Everybody needs a friend- even a tree.jpg",
-      "title": "Happy Accidents",
-      "year": "2021",
-      "medium": "Oil on Canvas"
+      "file": "Lush.jpg",
+      "title": "Lush",
+      "year": "2025",
+      "medium": "Acrylics on Canvas"
     },
     {
       "file": "Kolkata.jpg",
@@ -13,21 +13,15 @@
       "medium": "Acrylics on Canvas"
     },
     {
-      "file": "Lush.jpg",
-      "title": "Lush",
-      "year": "2025",
-      "medium": "Acrylics on Canvas"
+      "file": "Everybody needs a friend- even a tree.jpg",
+      "title": "Happy Accidents",
+      "year": "2021",
+      "medium": "Oil on Canvas"
     },
     {
       "file": "Muscat.jpg",
       "title": "Muscat",
       "year": "2021",
-      "medium": "Acrylics on Canvas"
-    },
-    {
-      "file": "Purple skies.jpg",
-      "title": "Purple Skies",
-      "year": "2019",
       "medium": "Acrylics on Canvas"
     },
     {
@@ -57,9 +51,9 @@
       "medium": "Acrylics on Paper"
     },
     {
-      "file": "Tigers.png",
-      "title": "Tigers",
-      "year": "2020",
+      "file": "Monstera.png",
+      "title": "Monstera",
+      "year": "2021",
       "medium": "Acrylics on Paper"
     },
     {
@@ -69,10 +63,10 @@
       "medium": "Acrylics on Paper"
     },
     {
-      "file": "Monstera.png",
-      "title": "Monstera",
-      "year": "2021",
-      "medium": "Acrylics on Paper"
+      "file": "Purple skies.jpg",
+      "title": "Purple Skies",
+      "year": "2019",
+      "medium": "Acrylics on Canvas"
     },
     {
       "file": "Cravings.png",
@@ -93,14 +87,20 @@
       "medium": "Acrylics on Canvas"
     },
     {
-      "file": "Fresh Avocado.png",
-      "title": "Fresh Avocado",
-      "year": "2023",
-      "medium": "Acrylics on Canvas"
+      "file": "Tigers.png",
+      "title": "Tigers",
+      "year": "2020",
+      "medium": "Acrylics on Paper"
     },
     {
       "file": "When Life gives you lemons 2.png",
       "title": "When Life Gives You Lemons 2",
+      "year": "2023",
+      "medium": "Acrylics on Canvas"
+    },
+    {
+      "file": "Fresh Avocado.png",
+      "title": "Fresh Avocado",
       "year": "2023",
       "medium": "Acrylics on Canvas"
     }
@@ -113,15 +113,15 @@
       "medium": "Watercolor"
     },
     {
-      "file": "Durga.jpg",
-      "title": "Durga",
-      "year": "2019",
-      "medium": "Watercolor"
-    },
-    {
       "file": "Bridge over calm waters.jpg",
       "title": "Bridge Over Calm Waters",
       "year": "2020",
+      "medium": "Watercolor"
+    },
+    {
+      "file": "nyc.png",
+      "title": "NYC",
+      "year": "2025",
       "medium": "Watercolor"
     },
     {
@@ -137,21 +137,21 @@
       "medium": "Watercolor"
     },
     {
-      "file": "Varanasi.jpg",
-      "title": "Varanasi",
-      "year": "2021",
-      "medium": "Watercolor"
-    },
-    {
-      "file": "nyc.png",
-      "title": "NYC",
-      "year": "2025",
-      "medium": "Watercolor"
-    },
-    {
       "file": "Untitled 1.png",
       "title": "Untitled 1",
       "year": "2019",
+      "medium": "Watercolor"
+    },
+    {
+      "file": "Durga.jpg",
+      "title": "Durga",
+      "year": "2019",
+      "medium": "Watercolor"
+    },
+    {
+      "file": "Varanasi.jpg",
+      "title": "Varanasi",
+      "year": "2021",
       "medium": "Watercolor"
     },
     {
