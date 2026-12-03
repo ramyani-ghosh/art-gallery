@@ -48,7 +48,7 @@ scene.environmentIntensity = 0.3;
 
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 150);
 camera.rotation.order = 'YXZ'; // yaw, then pitch
-camera.position.set(roomCX(0), EYE_HEIGHT, RD / 2 - 1.5);
+camera.position.set(roomCX(0), EYE_HEIGHT, 0); // real start is set below, once the rooms exist
 
 // ── Materials ────────────────────────────────────────────────
 // Walls: white plaster. Each surface gets its own copy of the texture so the
@@ -819,13 +819,10 @@ window.addEventListener('blur', () => keys.clear());
 const joy = { x: 0, y: 0 }; // -1..1; y is forward
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch', isTouch); // picks the touch or computer help text
-// Phones: start on the window side of Room 1 (just past the bench), facing the back
-// wall, so the first view is art (on a narrow portrait screen, facing the windows
-// shows nothing but glass)
-if (isTouch || window.innerWidth < 700) {
-  camera.position.set(roomCX(0), EYE_HEIGHT, -0.6);
-  yaw = Math.PI;
-}
+// Everyone starts in the doorway between Room 1 and Room 2, looking back into Room 1
+// (with a single room: near its east wall, looking in)
+camera.position.set(roomCX(0) + RWs[0] / 2 - 0.4, EYE_HEIGHT, 0);
+yaw = -Math.PI / 2; // facing -x, i.e. into Room 1
 if (isTouch) {
   $('dpad').classList.add('hidden');
   $('joystick').classList.remove('hidden');
