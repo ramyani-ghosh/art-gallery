@@ -2,3 +2,6 @@ node_modules
 dist
 .DS_Store
 .claude/
+
+# untouched copies of images before one-time edits (not published)
+Originals/

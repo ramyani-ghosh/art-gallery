@@ -18,16 +18,19 @@ for (const file of files) {
   const original = (await stat(p)).size;
   const img = sharp(p).rotate().resize({ width: MAX_EDGE, height: MAX_EDGE, fit: 'inside', withoutEnlargement: true });
   const ext = path.extname(file).toLowerCase();
+  // book pages (in subfolders) are black-and-white ink: a little more compression is invisible
+  const isPage = file.includes(path.sep);
+  const q = isPage ? 72 : QUALITY;
   let out = p;
   let buf;
   if (ext === '.png') {
     // Paintings don't need transparency: save PNGs as JPEGs (much smaller), same name + .jpg
-    buf = await img.flatten({ background: '#ffffff' }).jpeg({ quality: QUALITY, mozjpeg: true }).toBuffer();
+    buf = await img.flatten({ background: '#ffffff' }).jpeg({ quality: q, mozjpeg: true }).toBuffer();
     out = p.replace(/\.png$/i, '.jpg');
   } else if (ext === '.webp') {
     buf = await img.webp({ quality: QUALITY }).toBuffer();
   } else {
-    buf = await img.jpeg({ quality: QUALITY, mozjpeg: true }).toBuffer();
+    buf = await img.jpeg({ quality: q, mozjpeg: true }).toBuffer();
   }
   await sharp(buf).toFile(out);
   if (out !== p) await unlink(p);

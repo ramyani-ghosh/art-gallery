@@ -727,7 +727,7 @@ function addRing(owner, kind) {
       group.add(shadow);
 
       const pages = (info.pages || []).map((f) => import.meta.env.BASE_URL + encodeURIComponent(info.folder) + '/' + encodeURIComponent(webName(f)));
-      const book = new Book({ ...info, pages }, { author: ARTIST, aniso: maxAniso, fontsReady });
+      const book = new Book({ ...info, pages, captions: info.pages || [] }, { author: ARTIST, aniso: maxAniso, fontsReady });
       book.group.position.y = PODIUM_H;
       book.group.rotation.y = 0.04; // not perfectly square, like it was just put down
       group.add(book.group);
@@ -889,7 +889,7 @@ function bookFrame(kind) {
   const book = reading.podium.book;
   const sizes = { closed: [0.34, 0.45, 0.5, 0.55], spread: [0.68, 0.45, 0.94, 0.74], left: [0.33, 0.44, 0.92, 0.7], right: [0.33, 0.44, 0.92, 0.7] };
   const [w, h, fillW, fillH] = sizes[kind];
-  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const vFov = THREE.MathUtils.degToRad(READ_FOV); // framed for the reading lens
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
   const dist = Math.max(h / fillH / (2 * Math.tan(vFov / 2)), w / fillW / (2 * Math.tan(hFov / 2)));
   const c = book.focus(kind);
@@ -901,8 +901,14 @@ function bookFrame(kind) {
   return { pos, quat: new THREE.Quaternion().setFromRotationMatrix(m) };
 }
 
+// Reading uses a longer lens (narrower view) so the book looks flat and true,
+// without the near pages looming larger than the far ones
+const READ_FOV = 28, WALK_FOV = 70;
 function glideCamera(to, duration, onDone) {
-  camGlide = { fromPos: camera.position.clone(), fromQ: camera.quaternion.clone(), to, start: performance.now(), duration, onDone };
+  camGlide = {
+    fromPos: camera.position.clone(), fromQ: camera.quaternion.clone(), fromFov: camera.fov,
+    toFov: to.fov ?? READ_FOV, to, start: performance.now(), duration, onDone,
+  };
 }
 
 function currentBookView() {
@@ -937,15 +943,17 @@ function turnPage(dir) {
   if (!reading || reading.leaving) return;
   const book = reading.podium.book;
   if (reading.stage === 'top') { if (dir > 0) openBook(); return; }
-  const last = Math.max(0, book.count - 1);
+  const last = book.count; // the "The End" page comes after the last drawing
   if (isPagewise()) {
     if (dir < 0 && reading.img === 0) return closeBook();
+    if (dir > 0 && reading.img >= last) return leaveBook(); // past "The End": close up and go back
     reading.img = THREE.MathUtils.clamp(reading.img + dir, 0, last);
     const { turned } = book.locate(reading.img);
     book.setTurned(turned);
     glideCamera(bookFrame(currentBookView()), 0.7);
   } else {
     if (dir < 0 && book.turned <= 1) return closeBook();
+    if (dir > 0 && book.turned >= book.maxTurned) return leaveBook(); // past "The End": close up and go back
     book.setTurned(book.turned + dir);
     // keep the phone page index in step, in case the screen is rotated
     reading.img = Math.max(0, Math.min(last, 2 * (book.turned - 1) - 1));
@@ -966,7 +974,7 @@ function leaveBook() {
   reading.leaving = true;
   podium.book.setTurned(0);
   const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-saved.pitch, -saved.yaw, 0, 'YXZ'));
-  glideCamera({ pos: saved.pos, quat }, 1.2, () => {
+  glideCamera({ pos: saved.pos, quat, fov: WALK_FOV }, 1.2, () => {
     yaw = saved.yaw; pitch = saved.pitch;
     camera.rotation.set(-pitch, -yaw, 0);
     reading = null;
@@ -981,17 +989,11 @@ function updateBookUI() {
   if (!reading) return;
   const book = reading.podium.book;
   $('book-title').textContent = book.info.title || '';
+  // A how-to note that shows only when you arrive at the book (closed);
+  // it goes away once the book is opened
   const verb = isTouch ? 'Tap' : 'Click';
-  let hint;
-  if (reading.stage === 'top') hint = `${verb} the book to open it`;
-  else if (!book.count) hint = 'Drawings coming soon';
-  else if (isPagewise()) hint = `${reading.img + 1} of ${book.count} · ${isTouch ? 'tap or swipe' : 'click'} to turn`;
-  else {
-    const left = 2 * (book.turned - 1), right = left + 1; // 1-based numbers of the drawings showing
-    const shown = [left, right].filter((n) => n >= 1 && n <= book.count);
-    hint = `${shown.join('–')} of ${book.count} · ${isTouch ? 'tap or swipe' : 'click or ← →'} to turn`;
-  }
-  $('book-hint').textContent = hint;
+  $('book-hint').textContent = `${verb} the book to open it, then ${verb.toLowerCase()}/swipe the pages to flip through`;
+  $('book-caption').classList.toggle('hidden', reading.stage !== 'top');
 }
 
 function updateReading() {
@@ -1001,6 +1003,8 @@ function updateReading() {
   const s = easeInOut(t);
   camera.position.lerpVectors(g.fromPos, g.to.pos, s);
   camera.quaternion.slerpQuaternions(g.fromQ, g.to.quat, s);
+  camera.fov = THREE.MathUtils.lerp(g.fromFov, g.toFov, s);
+  camera.updateProjectionMatrix();
   if (t >= 1) {
     camGlide = null;
     g.onDone?.();
@@ -1458,6 +1462,8 @@ window.addEventListener('resize', () => {
     camGlide = null;
     camera.position.copy(f.pos);
     camera.quaternion.copy(f.quat);
+    camera.fov = READ_FOV;
+    camera.updateProjectionMatrix();
     updateBookUI();
   }
 });

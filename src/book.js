@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 
 export const PAGE_W = 0.315, PAGE_H = 0.42;             // one page (3:4)
-export const COVER_W = PAGE_W + 0.012, COVER_H = PAGE_H + 0.02;
+// the boards stick out past the pages (the "squares"), so leather shows all round
+export const COVER_W = PAGE_W + 0.022, COVER_H = PAGE_H + 0.03;
 const BOARD = 0.005;   // cover board thickness
 // The paper is always this thick in total (however many drawings there are), so
 // the book looks like a substantial volume; it's shared out between the pages.
@@ -21,30 +22,74 @@ const FONT = 'Jost, "Century Gothic", Futura, "Avenir Next", "Helvetica Neue", A
 const PAPER = '#f7f2e6';
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+// Pages are drawn on a 768×1024 layout, rendered sharper on big / high-density
+// screens (phones keep the lighter textures to save memory).
+const PAGE_K = Math.min(window.screen.width, window.screen.height) * Math.min(window.devicePixelRatio || 1, 2) > 1000 ? 1.5 : 1;
+function pageCanvas() {
+  const c = canvas(Math.round(PX_W * PAGE_K), Math.round(PX_H * PAGE_K));
+  const g = c.getContext('2d');
+  g.scale(PAGE_K, PAGE_K);
+  g.imageSmoothingQuality = 'high';
+  return { c, g };
+}
+
 function canvas(w = PX_W, h = PX_H) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   return c;
 }
 
+// Cream drawing paper: soft cloudy mottling, fine tooth and the odd fibre
 function paper(g, w, h, seed = 1) {
   g.fillStyle = PAPER;
   g.fillRect(0, 0, w, h);
-  // faint grain and a soft shadow toward the spine side is added per page
   let s = seed * 7919;
   const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 2500; i++) {
-    g.fillStyle = r() < 0.5 ? 'rgba(120,100,70,0.05)' : 'rgba(255,255,255,0.25)';
-    g.fillRect(r() * w, r() * h, 1.2, 1.2);
+  for (let i = 0; i < 26; i++) {
+    const x = r() * w, y = r() * h, rad = (0.08 + r() * 0.22) * Math.max(w, h);
+    const grd = g.createRadialGradient(x, y, 0, x, y, rad);
+    grd.addColorStop(0, r() < 0.5 ? 'rgba(170,145,100,0.06)' : 'rgba(255,255,250,0.18)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
+  for (let i = 0; i < (w * h) / 90; i++) {
+    g.fillStyle = r() < 0.55 ? `rgba(120,100,70,${0.04 + r() * 0.05})` : 'rgba(255,255,255,0.3)';
+    g.fillRect(r() * w, r() * h, 1 + r(), 1 + r());
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < (w * h) / 9000; i++) {
+    const x = r() * w, y = r() * h, a = r() * Math.PI * 2, l = 3 + r() * 9;
+    g.strokeStyle = `rgba(140,120,90,${0.06 + r() * 0.08})`;
+    g.lineWidth = 0.6;
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + r() * 4 - 2, y + r() * 4 - 2, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+}
+
+// Grey paper tooth for the pages' bump map (tiled), so light rakes across the grain
+function paperBumpTile() {
+  const c = canvas(256, 256);
+  const g = c.getContext('2d');
+  g.fillStyle = '#808080';
+  g.fillRect(0, 0, 256, 256);
+  let s = 31;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 9000; i++) {
+    const v = Math.floor(90 + r() * 80);
+    g.fillStyle = `rgba(${v},${v},${v},0.5)`;
+    g.fillRect(r() * 256, r() * 256, 1 + r() * 1.5, 1 + r() * 1.5);
+  }
+  return c;
 }
 
 // Shade the strip next to the spine, like the curve into a real book's gutter
 function gutter(g, w, h, spineOnLeft) {
-  const gw = w * 0.09;
+  const gw = w * 0.14;
   const grd = spineOnLeft ? g.createLinearGradient(0, 0, gw, 0) : g.createLinearGradient(w, 0, w - gw, 0);
-  grd.addColorStop(0, 'rgba(60,45,25,0.22)');
-  grd.addColorStop(1, 'rgba(60,45,25,0)');
+  grd.addColorStop(0, 'rgba(55,40,20,0.42)');
+  grd.addColorStop(0.08, 'rgba(55,40,20,0.24)');
+  grd.addColorStop(0.35, 'rgba(55,40,20,0.08)');
+  grd.addColorStop(1, 'rgba(55,40,20,0)');
   g.fillStyle = grd;
   spineOnLeft ? g.fillRect(0, 0, gw, h) : g.fillRect(w - gw, 0, gw, h);
 }
@@ -78,20 +123,45 @@ function rotated(c) {
   return m;
 }
 
-/** One page: paper, the drawing centred with a margin, and a page number. */
-function drawPage(img, number, spineOnLeft, note) {
-  const c = canvas();
+/**
+ * Inside of a board: the leather turned over its edges, with the endpaper (or
+ * title page) pasted down where the pages lie. Drawn as seen from above when the
+ * board lies flat, spine on the left (back board) or right (front board).
+ */
+function drawInnerBoard(content, spineOnRight) {
+  const W = Math.round(PX_W * PAGE_K * COVER_W / PAGE_W), H = Math.round(PX_H * PAGE_K * COVER_H / PAGE_H);
+  const c = canvas(W, H);
   const g = c.getContext('2d');
+  leather(g, W, H, 7);
+  const pw = PX_W * PAGE_K, ph = PX_H * PAGE_K;
+  const x = spineOnRight ? W - pw : 0, y = (H - ph) / 2;
+  g.shadowColor = 'rgba(0,0,0,0.45)';
+  g.shadowBlur = 6;
+  g.drawImage(content, x, y, pw, ph);
+  g.shadowColor = 'transparent';
+  return c;
+}
+
+/** One page: paper, the drawing centred with a margin, and a page number. */
+function drawPage(img, number, spineOnLeft, note, caption) {
+  const { c, g } = pageCanvas();
   paper(g, PX_W, PX_H, number + 3);
   const m = PX_W * 0.09;
   if (img) {
-    const bw = PX_W - 2 * m, bh = PX_H - 2 * m - 50;
+    const bw = PX_W - 2 * m, bh = PX_H - 2 * m - 90; // room for the caption underneath
     const s = Math.min(bw / img.width, bh / img.height);
     const w = img.width * s, h = img.height * s;
     // 'multiply' lets white paper in a scanned drawing take on the page's colour
     g.globalCompositeOperation = 'multiply';
     g.drawImage(img, (PX_W - w) / 2, m + (bh - h) / 2, w, h);
     g.globalCompositeOperation = 'source-over';
+    if (caption) {
+      // the sketch's name, centred just below it
+      g.fillStyle = '#141310';
+      g.font = `500 32px ${FONT}`;
+      g.textAlign = 'center';
+      g.fillText(caption, PX_W / 2, m + (bh + h) / 2 + 52, PX_W - 2 * m);
+    }
   } else if (note) {
     g.fillStyle = '#9b9384';
     g.font = `300 34px ${FONT}`;
@@ -99,7 +169,7 @@ function drawPage(img, number, spineOnLeft, note) {
     g.fillText(note, PX_W / 2, PX_H / 2);
   }
   if (number) {
-    g.fillStyle = '#8f887b';
+    g.fillStyle = '#aaa395';
     g.font = `400 22px ${FONT}`;
     g.textAlign = 'center';
     g.fillText(String(number), PX_W / 2, PX_H - m * 0.55);
@@ -108,49 +178,106 @@ function drawPage(img, number, spineOnLeft, note) {
   return c;
 }
 
-function drawCover(title, author) {
+// Brown leather: mottled tone, a fine pebbled grain and tiny creases.
+// `bump` draws the same pattern in grey for the bump map (so the grain catches light).
+const LEATHER = '#4b2a1b';
+function leather(g, w, h, seed = 5, bump = false) {
+  let st = seed * 4271;
+  const r = () => ((st = (st * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = bump ? '#808080' : LEATHER;
+  g.fillRect(0, 0, w, h);
+  // soft mottling (darker and lighter patches, like hide)
+  for (let i = 0; i < 40; i++) {
+    const x = r() * w, y = r() * h, rad = (0.1 + r() * 0.25) * Math.max(w, h);
+    const grd = g.createRadialGradient(x, y, 0, x, y, rad);
+    const dark = r() < 0.5;
+    grd.addColorStop(0, bump ? 'rgba(128,128,128,0)' : dark ? 'rgba(20,8,4,0.18)' : 'rgba(140,85,55,0.12)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  // pebble grain: lots of tiny raised bumps with darker gaps between them
+  const n = Math.round((w * h) / 22);
+  for (let i = 0; i < n; i++) {
+    const x = r() * w, y = r() * h, rr = 0.8 + r() * 1.8;
+    g.fillStyle = bump ? `rgba(255,255,255,${0.25 + r() * 0.25})` : `rgba(150,95,65,${0.06 + r() * 0.08})`;
+    g.beginPath(); g.ellipse(x, y, rr, rr * (0.6 + r() * 0.5), r() * Math.PI, 0, Math.PI * 2); g.fill();
+    g.fillStyle = bump ? 'rgba(0,0,0,0.3)' : 'rgba(15,5,2,0.12)';
+    g.fillRect(x + rr, y + rr * 0.6, 1, 1);
+  }
+  // little creases
+  g.lineCap = 'round';
+  for (let i = 0; i < (w * h) / 2500; i++) {
+    const x = r() * w, y = r() * h, a = r() * Math.PI, l = 4 + r() * 14;
+    g.strokeStyle = bump ? 'rgba(0,0,0,0.35)' : 'rgba(15,5,2,0.22)';
+    g.lineWidth = 0.8;
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + r() * 3, y + Math.sin(a) * l * 0.5 + r() * 3, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+}
+
+function leatherTile(size = 256, bump = false) {
+  const c = canvas(size, size);
+  leather(c.getContext('2d'), size, size, 9, bump);
+  return c;
+}
+
+function drawCover(title, author, bump = false) {
   const c = canvas(PX_W, Math.round((PX_W * COVER_H) / COVER_W));
   const g = c.getContext('2d');
   const w = c.width, h = c.height;
-  // deep ink-blue bookcloth with a fine woven texture
-  g.fillStyle = '#1d2230';
-  g.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 3) {
-    g.fillStyle = y % 6 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.12)';
-    g.fillRect(0, y, w, 1);
+  leather(g, w, h, 3, bump);
+  // a slight sheen across the board
+  if (!bump) {
+    const sheen = g.createLinearGradient(0, 0, w, h);
+    sheen.addColorStop(0, 'rgba(255,220,190,0.07)');
+    sheen.addColorStop(0.5, 'rgba(255,220,190,0)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.12)');
+    g.fillStyle = sheen;
+    g.fillRect(0, 0, w, h);
   }
-  for (let x = 0; x < w; x += 3) {
-    g.fillStyle = x % 6 ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.1)';
-    g.fillRect(x, 0, 1, h);
-  }
-  // spine hinge line
-  g.fillStyle = 'rgba(0,0,0,0.35)';
-  g.fillRect(w * 0.055, 0, 3, h);
-  // a thin silver frame and the title, blind-stamped look
-  g.strokeStyle = 'rgba(214,217,222,0.55)';
-  g.lineWidth = 2;
+  // hinge groove near the spine
+  g.fillStyle = bump ? 'rgba(0,0,0,0.6)' : 'rgba(10,4,2,0.4)';
+  g.fillRect(w * 0.055, 0, 4, h);
+  // gold-stamped frame and lettering (pressed in, so dark in the bump map)
+  const ink = bump ? 'rgba(40,40,40,1)' : '#c9a25e';
+  g.strokeStyle = ink;
+  g.lineWidth = 2.5;
   g.strokeRect(w * 0.14, h * 0.1, w * 0.76, h * 0.8);
+  g.lineWidth = 1;
+  g.strokeRect(w * 0.155, h * 0.112, w * 0.73, h * 0.776);
   g.textAlign = 'center';
-  g.fillStyle = '#e4e6ea';
+  g.fillStyle = ink;
   const words = title.split(' ');
   const main = words.slice(0, -1).join(' ') || title;
   const last = words.length > 1 ? words[words.length - 1] : '';
-  g.font = `300 ${Math.round(w * 0.105)}px ${FONT}`;
+  g.font = `400 ${Math.round(w * 0.1)}px ${FONT}`;
   g.fillText(main.toUpperCase().split('').join(' '), w * 0.52, h * 0.43);
   if (last) {
     g.font = `300 ${Math.round(w * 0.075)}px ${FONT}`;
     g.fillText(last, w * 0.52, h * 0.52);
   }
-  g.fillStyle = 'rgba(228,230,234,0.7)';
   g.font = `400 ${Math.round(w * 0.032)}px ${FONT}`;
   g.fillText(author.toUpperCase().split('').join(' '), w * 0.52, h * 0.82);
   return c;
 }
 
+/** The last page: blank paper with "The End" in the middle. */
+function drawEndPage(spineOnLeft) {
+  const { c, g } = pageCanvas();
+  paper(g, PX_W, PX_H, 77);
+  g.textAlign = 'center';
+  g.fillStyle = '#2a2722';
+  g.font = `italic 300 46px ${FONT}`;
+  g.fillText('The End', PX_W / 2, PX_H * 0.48);
+  g.fillStyle = '#c4bdae';
+  g.fillRect(PX_W / 2 - 20, PX_H * 0.48 + 30, 40, 1.5);
+  gutter(g, PX_W, PX_H, spineOnLeft);
+  return c;
+}
+
 /** Inside of the front cover: a simple title page. */
 function drawTitlePage(title, subtitle, author) {
-  const c = canvas();
-  const g = c.getContext('2d');
+  const { c, g } = pageCanvas();
   paper(g, PX_W, PX_H, 99);
   g.textAlign = 'center';
   g.fillStyle = '#26241f';
@@ -180,16 +307,24 @@ export class Book {
     this.author = author;
     this.aniso = aniso;
     this.urls = info.pages || [];
+    // captions: each file's name without its extension, e.g. "Day 1 - Ring"
+    this.captions = (info.captions || []).map((c) => c.replace(/\.[a-z0-9]+$/i, ''));
     this.count = this.urls.length; // number of drawings
     // leaves (sheets): two drawings each; at least two so an empty book still opens
-    this.L = Math.max(2, Math.ceil(this.count / 2));
+    // (plus one last page that says "The End")
+    this.L = Math.max(2, Math.ceil((this.count + 1) / 2));
     this.group = new THREE.Group();
     this.root = new THREE.Group(); // slides so the closed book (or the open spread) is centred
     this.group.add(this.root);
     this.meshes = [];
     this.turned = 0; // how many leaves (incl. the front cover) lie on the left
 
-    const cloth = new THREE.MeshStandardMaterial({ color: 0x1d2230, roughness: 0.85 });
+    // leather for the boards' edges and the spine (the front gets its own stamped texture)
+    const leatherMap = toTexture(leatherTile(), aniso);
+    leatherMap.wrapS = leatherMap.wrapT = THREE.RepeatWrapping;
+    const leatherBump = new THREE.CanvasTexture(leatherTile(256, true));
+    leatherBump.wrapS = leatherBump.wrapT = THREE.RepeatWrapping;
+    const cloth = new THREE.MeshStandardMaterial({ map: leatherMap, bumpMap: leatherBump, bumpScale: 0.6, roughness: 0.55 });
     // page edges: fine lines of stacked paper
     const edgeTex = (() => {
       const c = canvas(8, 128);
@@ -208,20 +343,33 @@ export class Book {
       paper(c.getContext('2d'), 64, 85);
       return toTexture(c, aniso);
     })();
+    // paper: lit (so the curve into the spine shades naturally) with a fine tooth
+    const paperBump = new THREE.CanvasTexture(paperBumpTile());
+    paperBump.wrapS = paperBump.wrapT = THREE.RepeatWrapping;
+    paperBump.repeat.set(3, 4);
     const pageMat = (map) => new THREE.MeshStandardMaterial({
-      map, roughness: 0.95, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.7,
+      map, roughness: 0.92, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.4,
+      bumpMap: paperBump, bumpScale: 0.35,
+    });
+    // inside of the boards (leather turn-ins + pasted-down paper)
+    const boardMat = (map) => new THREE.MeshStandardMaterial({
+      map, roughness: 0.75, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.3,
     });
 
     // back cover (stays put under the right-hand pages)
-    const back = new THREE.Mesh(new THREE.BoxGeometry(COVER_W, BOARD, COVER_H), [cloth, cloth, pageMat(this.paperTex), cloth, cloth, cloth]);
+    const endpaper = (() => { const { c, g } = pageCanvas(); paper(g, PX_W, PX_H, 41); gutter(g, PX_W, PX_H, true); return c; })();
+    const backInner = boardMat(toTexture(drawInnerBoard(endpaper, false), aniso));
+    const back = new THREE.Mesh(new THREE.BoxGeometry(COVER_W, BOARD, COVER_H), [cloth, cloth, backInner, cloth, cloth, cloth]);
     back.position.set(COVER_W / 2, BOARD / 2, 0);
     this.root.add(back);
 
     // the page blocks under each side (their thickness follows how many pages lie there)
     const blockGeo = new THREE.BoxGeometry(PAGE_W - 0.003, 1, PAGE_H - 0.003);
     blockGeo.translate(0, 0.5, 0);
-    this.rightBlock = new THREE.Mesh(blockGeo, edgeMat);
-    this.leftBlock = new THREE.Mesh(blockGeo, edgeMat);
+    // sides show the stacked page edges; the top is a plain sheet of paper
+    const blockMats = [edgeMat, edgeMat, pageMat(this.paperTex), edgeMat, edgeMat, edgeMat];
+    this.rightBlock = new THREE.Mesh(blockGeo, blockMats);
+    this.leftBlock = new THREE.Mesh(blockGeo, blockMats);
     this.rightBlock.position.set(PAGE_W / 2 + 0.001, BOARD, 0);
     this.leftBlock.position.set(-PAGE_W / 2 - 0.001, BOARD, 0);
     this.root.add(this.rightBlock, this.leftBlock);
@@ -233,8 +381,10 @@ export class Book {
 
     // front cover: a rigid board on a hinge at the spine
     this.coverTex = toTexture(drawCover(info.title || '', author), aniso);
-    this.titleTex = toTexture(rotated(drawTitlePage(info.title || '', info.subtitle || '', author)), aniso);
-    const coverMats = [cloth, cloth, new THREE.MeshStandardMaterial({ map: this.coverTex, roughness: 0.8 }), pageMat(this.titleTex), cloth, cloth];
+    this.titleTex = toTexture(rotated(drawInnerBoard(drawTitlePage(info.title || '', info.subtitle || '', author), true)), aniso);
+    this.coverBump = new THREE.CanvasTexture(drawCover(info.title || '', author, true));
+    const coverFace = new THREE.MeshStandardMaterial({ map: this.coverTex, bumpMap: this.coverBump, bumpScale: 0.8, roughness: 0.5 });
+    const coverMats = [cloth, cloth, coverFace, boardMat(this.titleTex), cloth, cloth];
     const cover = new THREE.Mesh(new THREE.BoxGeometry(COVER_W, BOARD, COVER_H), coverMats);
     cover.position.x = COVER_W / 2;
     const hinge = new THREE.Group();
@@ -245,7 +395,9 @@ export class Book {
       // redraw once the web font has arrived
       this.coverTex.image = drawCover(info.title || '', author);
       this.coverTex.needsUpdate = true;
-      this.titleTex.image = rotated(drawTitlePage(info.title || '', info.subtitle || '', author));
+      this.coverBump.image = drawCover(info.title || '', author, true);
+      this.coverBump.needsUpdate = true;
+      this.titleTex.image = rotated(drawInnerBoard(drawTitlePage(info.title || '', info.subtitle || '', author), true));
       this.titleTex.needsUpdate = true;
     });
 
@@ -270,7 +422,7 @@ export class Book {
   }
 
   /** Last value `turned` can take: the spread that shows the final drawing. */
-  get maxTurned() { return this.count ? 1 + Math.ceil((this.count - 1) / 2) : 2; }
+  get maxTurned() { return this.count ? this.locate(this.count).turned : 2; } // the spread with "The End"
   /** Where drawing i (0-based) appears: which spread, and which side. */
   locate(i) { return { turned: 1 + Math.ceil(i / 2), side: i % 2 ? 'left' : 'right' }; }
 
@@ -293,11 +445,15 @@ export class Book {
       const img = new Image();
       img.decoding = 'async';
       img.onload = () => {
-        const c = drawPage(img, i + 1, isFront);
+        const c = drawPage(img, i + 1, isFront, null, this.captions[i]);
         set(leaf, isFront ? 'front' : 'back', isFront ? c : mirrored(c));
       };
       img.src = url;
     });
+    // the closing page, straight after the last drawing
+    const i = this.count, isFront = i % 2 === 0;
+    const end = drawEndPage(isFront);
+    set(this.leaves[Math.floor(i / 2)], isFront ? 'front' : 'back', isFront ? end : mirrored(end));
   }
 
   makeLeafGeometry() {
@@ -340,7 +496,10 @@ export class Book {
       pos.setXYZ(i * 2, x, y, -PAGE_H / 2);
       pos.setXYZ(i * 2 + 1, x, y, PAGE_H / 2);
       const u = (i + 0.5) / SEGS;
-      const phi = angle - curl * Math.pow(u, 1.6);
+      // an open book's pages rise out of the fold at the spine, then flatten out
+      // (only once the cover is open — a shut book's pages lie flat)
+      const bow = 0.34 * this.openness * Math.cos(angle) * Math.exp(-(u * PAGE_W) / 0.03);
+      const phi = angle - curl * Math.pow(u, 1.6) + bow;
       x += Math.cos(phi) * du;
       y += Math.sin(phi) * du;
     }
@@ -348,6 +507,9 @@ export class Book {
     leaf.geo.computeVertexNormals();
     leaf.geo.computeBoundingSphere();
   }
+
+  /** 0 with the cover shut, 1 once it lies open. */
+  get openness() { return THREE.MathUtils.smoothstep(this.cover.angle, Math.PI * 0.4, Math.PI * 0.95); }
 
   placeCover(angle) {
     const f = angle / Math.PI;
@@ -363,7 +525,8 @@ export class Book {
     const onRight = this.leaves.filter((l) => l.angle < 0.01).length;
     this.rightBlock.scale.y = PAD + onRight * this.leafT - 0.0006;
     this.leftBlock.scale.y = PAD + onLeft * this.leafT - 0.0006;
-    this.leftBlock.visible = this.cover.angle > Math.PI * 0.9;
+    // (with nothing turned yet, the inside of the cover — the title page — is what shows)
+    this.leftBlock.visible = onLeft > 0;
     // the cloth spine closes the gap at the left edge while the book is shut
     this.spine.visible = this.cover.angle < 0.35;
   }
@@ -399,6 +562,7 @@ export class Book {
   update() {
     const now = performance.now();
     let moved = false;
+    const coverMoving = !!this.cover.anim;
     for (const leaf of [this.cover, ...this.leaves]) {
       const a = leaf.anim;
       if (!a) continue;
@@ -410,6 +574,8 @@ export class Book {
       moved = true;
     }
     if (moved) this.updateBlocks();
+    // as the cover opens or shuts, the resting pages curve up out of the fold (or flatten)
+    if (coverMoving) for (const leaf of this.leaves) if (!leaf.anim) this.bendLeaf(leaf, leaf.angle, 1);
     // centre the closed book, or the open spread, on the podium
     const open = Math.min(this.cover.angle / (Math.PI * 0.5), 1);
     this.root.position.x = -COVER_W / 2 * (1 - easeInOut(open));
