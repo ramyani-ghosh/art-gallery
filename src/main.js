@@ -674,6 +674,16 @@ let flight = null;
 let activePlaque = null; // the plaque enlarged in viewing mode
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+// Where things sit on a portrait phone screen (pixels from the top)
+const CARD_H = 72; // approx height of the details card (three lines)
+function phoneLayout() {
+  const joy = $('joystick');
+  const joyTop = joy.classList.contains('hidden') ? window.innerHeight - 20 : joy.getBoundingClientRect().top;
+  const cardBottom = joyTop - 14;          // card sits just above the joystick
+  const paintBottom = cardBottom - CARD_H - 26; // gap between painting and card
+  return { cardBottom, paintTop: 78, paintBottom };
+}
+
 // Phones / narrow screens get a closer viewing mode with an on-screen details card
 // (also landscape phones: short screens with a touch joystick)
 const isCompact = () => window.innerWidth < 700 || camera.aspect < 0.9 || (isTouch && window.innerHeight < 500);
@@ -688,8 +698,12 @@ function flyTo(view) {
   const compact = isCompact();
   const landscape = camera.aspect > 1;
   const w = compact ? view.artW : view.width, h = compact ? view.artH : view.height;
+  // Portrait phone: the painting sits in the space between the menu buttons and
+  // the details card (which sits just above the joystick), with a gap below it.
+  const portraitPhone = compact && !landscape;
+  const layout = phoneLayout();
   const fillW = compact ? (landscape ? 0.5 : 0.9) : 0.6;
-  const fillH = compact ? (landscape ? 0.8 : 0.52) : 0.6;
+  const fillH = compact ? (landscape ? 0.8 : ((layout.paintBottom - layout.paintTop) / window.innerHeight) * 0.96) : 0.6;
   const dist = Math.max(
     h / fillH / (2 * Math.tan(vFov / 2)),
     w / fillW / (2 * Math.tan(hFov / 2)),
@@ -700,12 +714,19 @@ function flyTo(view) {
   to.x = THREE.MathUtils.clamp(to.x, view.bounds.min.x, view.bounds.max.x);
   to.z = THREE.MathUtils.clamp(to.z, view.bounds.min.y, view.bounds.max.y);
   to.y = EYE_HEIGHT;
+  if (portraitPhone) {
+    // Lower the camera (no tilt, so no keystoning) until the painting's centre lands
+    // in the middle of that space rather than the middle of the screen.
+    const midY = (layout.paintTop + layout.paintBottom) / 2 / window.innerHeight; // 0 = top
+    const ndcY = 1 - 2 * midY;
+    to.y = Math.max(0.5, center.y - ndcY * dist * Math.tan(vFov / 2));
+  }
   activePlaque = null; // the plaque grows once we arrive (see updateFlight)
 
   // Face the wall square-on, turning whichever way is shorter
   const wrap = (a) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
   const toYaw = yaw + wrap(-view.rotY - yaw);
-  const toPitch = -Math.atan2(center.y - EYE_HEIGHT, to.distanceTo(new THREE.Vector3(center.x, EYE_HEIGHT, center.z)));
+  const toPitch = portraitPhone ? 0 : -Math.atan2(center.y - EYE_HEIGHT, to.distanceTo(new THREE.Vector3(center.x, EYE_HEIGHT, center.z)));
 
   const travel = camera.position.distanceTo(to);
   flight = {
@@ -836,7 +857,9 @@ function move(dt) {
   // Gentle head bob while walking
   const speed = Math.hypot(velocity.x, velocity.z);
   bobPhase += speed * dt * 2.2;
-  p.y = EYE_HEIGHT + Math.sin(bobPhase) * 0.02 * Math.min(speed / 3, 1);
+  const eyeY = EYE_HEIGHT + Math.sin(bobPhase) * 0.02 * Math.min(speed / 3, 1);
+  // eases back up after a (lowered) phone viewing position — but not while still viewing
+  if (!activePlaque) p.y += (eyeY - p.y) * Math.min(1, dt * 5);
 
   camera.rotation.set(-pitch, -yaw, 0);
 }
@@ -849,6 +872,7 @@ function updateViewCard() {
   cardFor = art;
   $('view-card').classList.toggle('hidden', !art);
   if (!art) return;
+  $('view-card').style.bottom = `${window.innerHeight - phoneLayout().cardBottom}px`;
   $('view-card-title').textContent = art.title || 'Untitled';
   $('view-card-byline').textContent = [art.artist || ARTIST, art.year].filter(Boolean).join(', ');
   $('view-card-medium').textContent = art.medium || '';
