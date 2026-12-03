@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Ramyani's Gallery</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <!-- Start screen -->
+    <div id="overlay">
+      <div class="card">
+        <h1 id="gallery-title"></h1>
+        <button id="enter" class="pill">Enter gallery</button>
+        <p class="hint">Drag to look around · Arrow keys or on-screen arrows to walk</p>
+      </div>
+    </div>
+
+    <!-- Top-right menu -->
+    <div id="menu">
+      <button class="bubble" id="btn-fullscreen" aria-label="Fullscreen" title="Fullscreen">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+        </svg>
+      </button>
+      <button class="bubble" id="btn-info" aria-label="About this gallery" title="About">i</button>
+      <button class="bubble" id="btn-help" aria-label="Help" title="Help">?</button>
+    </div>
+
+    <!-- Info / help panel -->
+    <div id="panel-backdrop" class="hidden">
+      <div id="panel" role="dialog" aria-modal="true">
+        <button id="panel-close" aria-label="Close">×</button>
+        <div id="panel-info" class="panel-body">
+          <h2 id="info-title"></h2>
+          <p id="info-artist" class="muted"></p>
+          <p id="info-about"></p>
+          <p id="info-count" class="muted"></p>
+        </div>
+        <div id="panel-help" class="panel-body">
+          <h2>How to explore</h2>
+          <table>
+            <tr><th>Look around</th><td>Click and drag (or swipe on a phone)</td></tr>
+            <tr><th>Walk</th><td><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd>, or the on-screen arrows</td></tr>
+            <tr><th>Turn</th><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
+            <tr><th>Step sideways</th><td><kbd>A</kbd> <kbd>D</kbd></td></tr>
+            <tr><th>Walk faster</th><td>Hold <kbd>Shift</kbd></td></tr>
+            <tr><th>See a painting's details</th><td>Walk up and look at it</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- On-screen arrow pad -->
+    <div id="dpad">
+      <button data-key="ArrowUp" class="up" aria-label="Walk forward">
+        <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
+      </button>
+      <button data-key="ArrowLeft" class="left" aria-label="Turn left">
+        <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg>
+      </button>
+      <button data-key="ArrowDown" class="down" aria-label="Walk back">
+        <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      <button data-key="ArrowRight" class="right" aria-label="Turn right">
+        <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
+      </button>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="label" class="hidden">
+      <h2 id="label-title"></h2>
+      <p id="label-meta"></p>
+      <p id="label-desc"></p>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
