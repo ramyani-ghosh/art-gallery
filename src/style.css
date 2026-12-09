@@ -165,3 +165,8 @@ body.sitting #sit-ui { display: block; }
 body.reading #sit-ui { display: none; }
 #sit-close { position: fixed; top: 16px; left: 16px; z-index: 11; }
 
+
+/* sound button: speaker with waves when playing, crossed out when muted */
+#btn-sound .snd-off { display: none; }
+#btn-sound.muted .snd-on { display: none; }
+#btn-sound.muted .snd-off { display: block; }

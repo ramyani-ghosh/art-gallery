@@ -22,6 +22,16 @@
 
     <!-- Top-right menu -->
     <div id="menu">
+      <button class="bubble" id="btn-sound" aria-label="Mute music" title="Music on — click to mute" aria-pressed="false">
+        <svg class="snd-on" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none" />
+          <path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
+        </svg>
+        <svg class="snd-off" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none" />
+          <path d="M16 9.5l5 5M21 9.5l-5 5" />
+        </svg>
+      </button>
       <button class="bubble" id="btn-fullscreen" aria-label="Fullscreen" title="Fullscreen">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
@@ -47,7 +57,7 @@
           <!-- Computer (mouse + keyboard) -->
           <table class="for-desktop">
             <tr><th>Look around</th><td>Click and drag</td></tr>
-            <tr><th>Walk</th><td><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd>, or the on-screen arrows</td></tr>
+            <tr><th>Walk</th><td><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd>, the on-screen arrows, two-finger scroll or the scroll wheel, or pinch on a trackpad (spread to go forward, pinch to go back)</td></tr>
             <tr><th>Turn</th><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
             <tr><th>Step sideways</th><td><kbd>A</kbd> <kbd>D</kbd></td></tr>
             <tr><th>Walk faster</th><td>Hold <kbd>Shift</kbd></td></tr>
@@ -59,7 +69,7 @@
           </table>
           <!-- Phone / tablet (touch) -->
           <table class="for-touch">
-            <tr><th>Walk</th><td>Move the joystick (bottom right) with your thumb</td></tr>
+            <tr><th>Walk</th><td>Move the joystick (bottom right) with your thumb, or pinch with two fingers (spread to go forward, pinch to go back)</td></tr>
             <tr><th>Look around</th><td>Drag anywhere else with another finger, even while walking</td></tr>
             <tr><th>Walk somewhere</th><td>Tap a spot on the floor</td></tr>
             <tr><th>View a painting up close</th><td>Tap it. Its details appear below it. Walk or drag to step back.</td></tr>

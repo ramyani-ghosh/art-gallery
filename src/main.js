@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { rooms, artworks, roomSize, galleryInfo, webName } from './artworks.js';
 import books from 'virtual:books';
 import { Book, COVER_W, COVER_H } from './book.js';
+import { createAmbientMusic } from './music.js';
 import { makeFixtureTexture, makeSpotPoolTexture, makeWoodTexture, makePlasterTexture, makeFloorTexture, makeLightPoolTexture, makePlaceholderPainting, makePlaqueTexture, makeSoftShadowTexture, makeTuftedTexture } from './textures.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,7 +52,9 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.3;
 
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 150);
+// near plane at 20 cm (nothing is ever closer): keeps depth precise far away, so
+// surfaces a few millimetres apart (mats, frames, shadows) don't flicker in the distance
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.2, 150);
 camera.rotation.order = 'YXZ'; // yaw, then pitch
 camera.position.set(roomCX(0), EYE_HEIGHT, 0); // real start is set below, once the rooms exist
 
@@ -381,21 +384,26 @@ function framePiece(L, band, depth, bevel, material) {
 
 function buildFrame(outerW, outerH, style) {
   const frame = new THREE.Group();
-  for (const r of style.rings) {
+  style.rings.forEach((r, i) => {
     const w = outerW - 2 * r.inset, h = outerH - 2 * r.inset;
     const mat = r.gilt ? giltMat : WOODS[style.wood];
+    // If a ring further in shares this ring's inner edge, pull this one's edge back a
+    // little (it's hidden under the taller ring anyway) so the two faces don't coincide
+    const edge = r.inset + r.band;
+    const shared = style.rings.slice(i + 1).some((q) => q.inset + q.band >= edge - 1e-6);
+    const band = shared ? r.band - 0.002 : r.band;
     for (const [L, x, y, rz] of [
       [w, 0, -h / 2, 0],             // bottom
       [w, 0, h / 2, Math.PI],        // top
       [h, -w / 2, 0, -Math.PI / 2],  // left
       [h, w / 2, 0, Math.PI / 2],    // right
     ]) {
-      const piece = framePiece(L, r.band, r.depth, r.bevel, mat);
+      const piece = framePiece(L, band, r.depth, r.bevel, mat);
       piece.position.set(x, y, 0);
       piece.rotation.z = rz;
       frame.add(piece);
     }
-  }
+  });
   return frame;
 }
 let frameCount = 0;
@@ -592,7 +600,7 @@ function hangArtwork(art, wall, t, maxW, maxH, bounds) {
       mat.position.z = FRAME_STANDOFF + 0.012;
       group.add(mat);
       const paper = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.9, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.12 }));
-      paper.position.z = FRAME_STANDOFF + 0.0125;
+      paper.position.z = FRAME_STANDOFF + 0.0145; // 2.5 mm proud of the mat, so they never fight
       group.add(paper);
       const frame = buildFrame(outerW, outerH, style);
       frame.position.z = FRAME_STANDOFF;
@@ -1014,11 +1022,77 @@ window.addEventListener('keydown', (e) => {
 let yaw = 0, pitch = 0;
 let dragging = null;
 const el = renderer.domElement;
+// ── Pinch to walk: pinch out (spread) to step forward, pinch in to step back,
+// like zooming. Works with a laptop trackpad and with two fingers on a touch screen.
+function pinchWalk(amount) {
+  if (reading || !amount) return;
+  if (sitting) return standUp(); // a pinch gets you up off the bench first
+  if (flight?.standing) return;
+  flight = null;
+  activePlaque = null;
+  const forward = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
+  velocity.addScaledVector(forward, THREE.MathUtils.clamp(amount, -2.5, 2.5));
+  // keep it to a comfortable walking pace however hard you pinch
+  const v = Math.hypot(velocity.x, velocity.z), MAX = 4;
+  if (v > MAX) { velocity.x *= MAX / v; velocity.z *= MAX / v; }
+}
+
+// Trackpad / mouse wheel:
+//  • pinch (arrives as a wheel event with ctrlKey set; the browser would otherwise
+//    zoom the page): spread → forward, pinch → back
+//  • two-finger scroll / scroll wheel: scrolling "up the page" walks forward, "down"
+//    walks back (like a map's scroll-to-zoom). The browser hands us the scroll already
+//    turned the way the visitor's system is set, so it follows their own setting.
+//    (Sideways swipes are left to the browser, e.g. swipe-to-go-back.)
+el.addEventListener('wheel', (e) => {
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1; // lines / pages → pixels
+  if (e.ctrlKey) {
+    e.preventDefault();
+    pinchWalk(-e.deltaY * unit * 0.12);
+    return;
+  }
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  if (!reading) pinchWalk(-e.deltaY * unit * 0.035);
+}, { passive: false });
+
+// Two fingers on a touch screen: spreading them walks forward
+const touchPts = new Map();
+let pinchDist = null;
+const fingerGap = () => { const [a, b] = [...touchPts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+
 el.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') {
+    touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touchPts.size === 2) {
+      // second finger down: this is a pinch, not a look-around drag or a tap
+      dragging = null;
+      el.classList.remove('dragging');
+      pinchDist = fingerGap();
+      el.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (touchPts.size > 2) return;
+  }
   dragging = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, moved: 0 };
   el.setPointerCapture(e.pointerId);
 });
+const endTouch = (e) => {
+  touchPts.delete(e.pointerId);
+  if (touchPts.size < 2) pinchDist = null;
+};
+el.addEventListener('pointerup', endTouch);
+el.addEventListener('pointercancel', endTouch);
 el.addEventListener('pointermove', (e) => {
+  if (touchPts.has(e.pointerId)) {
+    touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinchDist !== null && touchPts.size === 2) {
+      const d = fingerGap();
+      pinchWalk((d - pinchDist) * 0.03);
+      pinchDist = d;
+      return;
+    }
+  }
   if (!dragging || e.pointerId !== dragging.id) {
     // Not dragging: show a pointer hand when hovering a painting
     if (e.pointerType === 'mouse') {
@@ -1405,7 +1479,31 @@ if (galleryInfo.instagram) {
 }
 $('info-count').textContent = `${artworks.length} works on view` + (N > 1 ? ` across ${N} rooms` : '');
 
-$('enter').addEventListener('click', () => $('overlay').classList.add('hidden'));
+// ── Background music: starts when you enter (browsers only allow sound after a
+// click); the speaker button mutes / unmutes it, and the choice is remembered
+const music = createAmbientMusic();
+let musicOff = false;
+try { musicOff = localStorage.getItem('gallery-music') === 'off'; } catch { /* storage blocked */ }
+function showSound() {
+  const btn = $('btn-sound');
+  btn.classList.toggle('muted', music.muted);
+  btn.setAttribute('aria-pressed', String(music.muted));
+  btn.setAttribute('aria-label', music.muted ? 'Play music' : 'Mute music');
+  btn.title = music.muted ? 'Music off — click to play' : 'Music on — click to mute';
+}
+music.setMuted(musicOff);
+showSound();
+$('btn-sound').addEventListener('click', () => {
+  music.start(); // (in case it hasn't started yet)
+  music.setMuted(!music.muted);
+  try { localStorage.setItem('gallery-music', music.muted ? 'off' : 'on'); } catch { /* storage blocked */ }
+  showSound();
+});
+
+$('enter').addEventListener('click', () => {
+  $('overlay').classList.add('hidden');
+  music.start();
+});
 
 // Show painting-loading progress on the start screen (you can still enter any time)
 THREE.DefaultLoadingManager.onProgress = (_url, loaded, total) => {
@@ -1469,6 +1567,7 @@ if (import.meta.env.DEV) {
     roomCX,
     podiums,
     benches,
+    music,
     get sitting() { return sitting; },
     enterBook,
     turnPage,
