@@ -1413,6 +1413,7 @@ for (const btn of document.querySelectorAll('#dpad button')) {
 const velocity = new THREE.Vector3();
 const ACCEL = 28, DAMPING = 9, TURN_SPEED = 1.6;
 let bobPhase = 0;
+let panEase = 1; // walking speed factor, eased down while you drag to look around
 const k = (...codes) => (codes.some((c) => keys.has(c)) ? 1 : 0);
 
 function move(dt) {
@@ -1434,7 +1435,11 @@ function move(dt) {
   const right = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
   const wish = forward.multiplyScalar(fwd + joy.y).add(right.multiplyScalar(strafe + joy.x));
   if (wish.lengthSq() > 1) wish.normalize(); // the joystick can ask for less than full speed
-  velocity.addScaledVector(wish, ACCEL * boost * dt);
+  // walking while also dragging to look around: ease off to ~60% speed, so moving and
+  // turning together feels smooth rather than rushed (back to full speed on letting go)
+  const panning = dragging && dragging.moved >= 6;
+  panEase += ((panning ? 0.6 : 1) - panEase) * Math.min(1, dt * 6);
+  velocity.addScaledVector(wish, ACCEL * boost * panEase * dt);
   velocity.multiplyScalar(Math.exp(-DAMPING * dt));
 
   const p = camera.position;
@@ -1712,6 +1717,7 @@ if (import.meta.env.DEV) {
     benches,
     music,
     get sitting() { return sitting; },
+    get panState() { return { dragging: dragging && { moved: dragging.moved }, panEase: +panEase.toFixed(2), speed: +Math.hypot(velocity.x, velocity.z).toFixed(2) }; },
     enterBook,
     turnPage,
     leaveBook,
