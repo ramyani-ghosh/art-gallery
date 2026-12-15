@@ -57,30 +57,83 @@
         <div id="panel-help" class="panel-body">
           <h2>How to explore</h2>
           <!-- Computer (mouse + keyboard) -->
-          <table class="for-desktop">
-            <tr><th>Look around</th><td>Click and drag</td></tr>
-            <tr><th>Walk</th><td><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd>, the on-screen arrows, two-finger scroll or the scroll wheel, or pinch on a trackpad (spread to go forward, pinch to go back)</td></tr>
-            <tr><th>Turn</th><td><kbd>←</kbd> <kbd>→</kbd></td></tr>
-            <tr><th>Step sideways</th><td><kbd>A</kbd> <kbd>D</kbd></td></tr>
-            <tr><th>Walk faster</th><td>Hold <kbd>Shift</kbd></td></tr>
-            <tr><th>Walk somewhere</th><td>Click a spot on the floor</td></tr>
-            <tr><th>View a painting up close</th><td>Click it (or its plaque). Walk or drag to step back.</td></tr>
-            <tr><th>Next room</th><td>Walk through the doorway, or click the floor beyond it</td></tr>
-            <tr><th>Settings</th><td>Click the gear (top right, or hover over it) for quick switches: fullscreen, music on/off, day/night, and which side the arrow buttons sit on</td></tr>
-            <tr><th>Sit down</th><td>Look at a bench for a moment and click <b>Sit</b> (or click the bench). Walk or click <b>×</b> to stand up.</td></tr>
-            <tr><th>Read a book</th><td>Click the book on the podium, then click it again to open it. Click the right or left page (or press <kbd>→</kbd> <kbd>←</kbd>) to turn. Click <b>×</b> or the floor to go back.</td></tr>
-          </table>
+          <div class="for-desktop">
+          <section class="help-sec">
+            <h3><span class="help-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></span>Movement</h3>
+            <ul>
+              <li>Click a spot on the floor to walk there</li>
+              <li>Use <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd>, <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the on-screen arrows to move (hold <kbd>Shift</kbd> to go faster)</li>
+              <li>Pinch on the trackpad, two-finger scroll or use the scroll wheel to move forward and back</li>
+              <li>Click and drag to look around</li>
+            </ul>
+          </section>
+          <section class="help-sec">
+            <h3><span class="help-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" opacity="0.5"/></svg></span>Interact</h3>
+            <ul>
+              <li>Anything with a pulsing ring <span class="inline-ring" aria-hidden="true"></span> can be clicked: sit on a bench, or open the book</li>
+              <li>Walk away, or click <b>×</b>, to get up or leave</li>
+            </ul>
+          </section>
+          <section class="help-sec">
+            <h3><span class="help-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>View a painting</h3>
+            <ul>
+              <li>Click a painting (or its plaque) to see it up close</li>
+              <li>Walk or drag to step back</li>
+            </ul>
+          </section>
+          <section class="help-sec">
+            <h3><span class="help-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg></span>Read the book</h3>
+            <ul>
+              <li>Click the right or left page, or press <kbd>→</kbd> <kbd>←</kbd>, to turn</li>
+              <li>Click <b>×</b> or the floor to put it down</li>
+            </ul>
+          </section>
+          <section class="help-sec">
+            <h3><span class="help-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>Settings</h3>
+            <ul>
+              <li>Click the gear (top right) for quick switches: fullscreen, music, day / night, and which side the arrow buttons sit on</li>
+            </ul>
+          </section>
+          </div>
           <!-- Phone / tablet (touch) -->
-          <table class="for-touch">
-            <tr><th>Walk</th><td>Move the joystick (bottom corner) with your thumb, or pinch with two fingers (spread to go forward, pinch to go back)</td></tr>
-            <tr><th>Look around</th><td>Drag anywhere else with another finger, even while walking</td></tr>
-            <tr><th>Walk somewhere</th><td>Tap a spot on the floor</td></tr>
-            <tr><th>View a painting up close</th><td>Tap it. Its details appear below it. Walk or drag to step back.</td></tr>
-            <tr><th>Next room</th><td>Walk through the doorway, or tap the floor beyond it</td></tr>
-            <tr><th>Settings</th><td>Tap the gear (top right) for quick switches: fullscreen, music on/off, day/night, and which side the joystick sits on</td></tr>
-            <tr><th>Sit down</th><td>Look at a bench for a moment and tap <b>Sit</b> (or tap the bench). Use the joystick or tap <b>×</b> to stand up.</td></tr>
-            <tr><th>Read a book</th><td>Tap the book on the podium, then tap it again to open it. Swipe or tap the right or left side to turn pages. Tap <b>×</b> or the floor to go back.</td></tr>
-          </table>
+          <div class="for-touch">
+          <section class="help-sec">
+            <h3><span class="help-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></span>Movement</h3>
+            <ul>
+              <li>Tap a spot on the floor to walk there</li>
+              <li>Use the joystick to move</li>
+              <li>Pinch with two fingers to move forward and back</li>
+              <li>Drag anywhere on the screen to look around</li>
+            </ul>
+          </section>
+          <section class="help-sec">
+            <h3><span class="help-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" opacity="0.5"/></svg></span>Interact</h3>
+            <ul>
+              <li>Anything with a pulsing ring <span class="inline-ring" aria-hidden="true"></span> can be tapped: sit on a bench, or open the book</li>
+              <li>Use the joystick, or tap <b>×</b>, to get up or leave</li>
+            </ul>
+          </section>
+          <section class="help-sec">
+            <h3><span class="help-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>View a painting</h3>
+            <ul>
+              <li>Tap a painting to see it up close (its details appear below it)</li>
+              <li>Walk or drag to step back</li>
+            </ul>
+          </section>
+          <section class="help-sec">
+            <h3><span class="help-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg></span>Read the book</h3>
+            <ul>
+              <li>Tap or swipe the right or left side to turn the pages</li>
+              <li>Tap <b>×</b> or the floor to put it down</li>
+            </ul>
+          </section>
+          <section class="help-sec">
+            <h3><span class="help-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>Settings</h3>
+            <ul>
+              <li>Tap the gear (top right) for quick switches: fullscreen, music, day / night, and which side the joystick sits on</li>
+            </ul>
+          </section>
+          </div>
         </div>
       </div>
     </div>

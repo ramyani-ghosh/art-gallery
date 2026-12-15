@@ -1526,8 +1526,8 @@ const ICONS = {
   sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>',
 };
 const showSound = () => {
-  // each quick button shows what clicking it will do: playing → mute icon, muted → sound icon
-  $('q-music').innerHTML = music.muted ? ICONS.soundOn : ICONS.soundOff;
+  // each quick button shows the current state: speaker playing, or crossed out when muted
+  $('q-music').innerHTML = music.muted ? ICONS.soundOff : ICONS.soundOn;
   $('q-music').setAttribute('aria-label', music.muted ? 'Turn music on' : 'Mute music');
   $('q-music').title = music.muted ? 'Turn music on' : 'Mute music';
 };
@@ -1546,8 +1546,8 @@ let controlsSide = isTouch ? 'left' : 'right';
 try { controlsSide = localStorage.getItem('gallery-controls') || controlsSide; } catch { /* storage blocked */ }
 function applyControlsSide() {
   document.body.classList.toggle('controls-left', controlsSide === 'left');
-  const other = controlsSide === 'left' ? 'right' : 'left'; // shows the side it will move them to
-  $('q-side').innerHTML = `<span class="side-letter">${other === 'left' ? 'L' : 'R'}</span>`;
+  const other = controlsSide === 'left' ? 'right' : 'left';
+  $('q-side').innerHTML = `<span class="side-letter">${controlsSide === 'left' ? 'L' : 'R'}</span>`; // the current side
   $('q-side').title = `Move the controls to the ${other}`;
   $('q-side').setAttribute('aria-label', `Move the controls to the ${other}`);
   cardFor = null; // the phone details card re-positions itself
@@ -1658,8 +1658,8 @@ let nightTarget = 0;
 try { nightTarget = localStorage.getItem('gallery-night') === 'on' ? 1 : 0; } catch { /* storage blocked */ }
 setNightLook(nightTarget);
 const showNightButton = () => {
-  // shows the mode it will switch to: moon by day, sun at night
-  $('q-night').innerHTML = nightTarget === 1 ? ICONS.sun : ICONS.moon;
+  // shows the current mode: sun by day, moon at night
+  $('q-night').innerHTML = nightTarget === 1 ? ICONS.moon : ICONS.sun;
   $('q-night').title = nightTarget === 1 ? 'Switch to day' : 'Switch to night';
   $('q-night').setAttribute('aria-label', $('q-night').title);
 };
