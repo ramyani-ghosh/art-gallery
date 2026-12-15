@@ -330,7 +330,13 @@ export class Book {
     leatherMap.wrapS = leatherMap.wrapT = THREE.RepeatWrapping;
     const leatherBump = new THREE.CanvasTexture(leatherTile(256, true));
     leatherBump.wrapS = leatherBump.wrapT = THREE.RepeatWrapping;
-    const cloth = new THREE.MeshStandardMaterial({ map: leatherMap, bumpMap: leatherBump, bumpScale: 0.6, roughness: 0.55 });
+    // materials that glow a little more at night (so the book stays readable): [material, day, night]
+    this.glow = [];
+    const glows = (mat, day, night) => { this.glow.push([mat, day, night]); return mat; };
+    const cloth = glows(new THREE.MeshStandardMaterial({
+      map: leatherMap, bumpMap: leatherBump, bumpScale: 0.6, roughness: 0.55,
+      emissive: 0xffffff, emissiveMap: leatherMap, emissiveIntensity: 0,
+    }), 0, 0.3);
     // page edges: fine lines of stacked paper
     const edgeTex = (() => {
       const c = canvas(8, 128);
@@ -353,14 +359,14 @@ export class Book {
     const paperBump = new THREE.CanvasTexture(paperBumpTile());
     paperBump.wrapS = paperBump.wrapT = THREE.RepeatWrapping;
     paperBump.repeat.set(3, 4);
-    const pageMat = (map) => new THREE.MeshStandardMaterial({
+    const pageMat = (map) => glows(new THREE.MeshStandardMaterial({
       map, roughness: 0.92, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.4,
       bumpMap: paperBump, bumpScale: 0.35,
-    });
+    }), 0.4, 0.9);
     // inside of the boards (leather turn-ins + pasted-down paper)
-    const boardMat = (map) => new THREE.MeshStandardMaterial({
+    const boardMat = (map) => glows(new THREE.MeshStandardMaterial({
       map, roughness: 0.75, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.3,
-    });
+    }), 0.3, 0.8);
 
     // back cover (stays put under the right-hand pages)
     const endpaper = (() => { const { c, g } = pageCanvas(); paper(g, PX_W, PX_H, 41); gutter(g, PX_W, PX_H, true); return c; })();
@@ -389,7 +395,10 @@ export class Book {
     this.coverTex = toTexture(drawCover(info.title || '', author), aniso);
     this.titleTex = toTexture(rotated(drawInnerBoard(drawTitlePage(info.title || '', info.subtitle || '', author), true)), aniso);
     this.coverBump = new THREE.CanvasTexture(drawCover(info.title || '', author, true));
-    const coverFace = new THREE.MeshStandardMaterial({ map: this.coverTex, bumpMap: this.coverBump, bumpScale: 0.8, roughness: 0.5 });
+    const coverFace = glows(new THREE.MeshStandardMaterial({
+      map: this.coverTex, bumpMap: this.coverBump, bumpScale: 0.8, roughness: 0.5,
+      emissive: 0xffffff, emissiveMap: this.coverTex, emissiveIntensity: 0,
+    }), 0, 0.45);
     const coverMats = [cloth, cloth, coverFace, boardMat(this.titleTex), cloth, cloth];
     const cover = new THREE.Mesh(new THREE.BoxGeometry(COVER_W, BOARD, COVER_H), coverMats);
     cover.position.x = COVER_W / 2;
@@ -572,6 +581,11 @@ export class Book {
 
   /** Is anything still moving? */
   get busy() { return [this.cover, ...this.leaves].some((l) => l.anim); }
+
+  /** 0 = daytime, 1 = night: at night the pages and cover glow softly, like under a reading lamp. */
+  setNight(f) {
+    for (const [mat, day, night] of this.glow) mat.emissiveIntensity = day + (night - day) * f;
+  }
 
   update() {
     const now = performance.now();

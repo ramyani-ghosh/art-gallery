@@ -249,20 +249,26 @@ export function makeFixtureTexture() {
 }
 
 /** Soft oval of warm light, brightest a little above centre — a fake spotlight on the wall. */
+// The glow a ceiling spotlight throws on the wall: an oval that fades out very
+// gradually (no visible rim). Drawn white; the material tints it warm.
 export function makeSpotPoolTexture() {
   const c = document.createElement('canvas');
   c.width = 256;
-  c.height = 340;
+  c.height = 320;
   const g = c.getContext('2d');
   g.translate(c.width / 2, c.height / 2);
-  g.scale(1, 1.25); // oval that stays inside the canvas (no hard edges)
-  const grad = g.createRadialGradient(0, 0, 0, 0, 0, c.width / 2);
-  grad.addColorStop(0, 'rgba(255,240,220,0.55)');
-  grad.addColorStop(0.55, 'rgba(255,240,220,0.22)');
-  grad.addColorStop(1, 'rgba(255,240,220,0)');
+  g.scale(1, c.height / c.width); // oval
+  const R = c.width / 2;
+  const grad = g.createRadialGradient(0, 0, 0, 0, 0, R);
+  // smooth bell-shaped falloff, (1 - r²)²: broad bright middle, long gentle fade, zero slope at the edge
+  for (let i = 0; i <= 24; i++) {
+    const r = i / 24;
+    const a = 0.9 * Math.pow(1 - r * r, 2);
+    grad.addColorStop(r, `rgba(255,255,255,${a.toFixed(4)})`);
+  }
   g.fillStyle = grad;
   g.beginPath();
-  g.arc(0, 0, c.width / 2, 0, Math.PI * 2);
+  g.arc(0, 0, R, 0, Math.PI * 2);
   g.fill();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

@@ -58,6 +58,20 @@ const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerH
 camera.rotation.order = 'YXZ'; // yaw, then pitch
 camera.position.set(roomCX(0), EYE_HEIGHT, 0); // real start is set below, once the rooms exist
 
+// ── Day / night ──────────────────────────────────────────────
+// nightF runs from 0 (day) to 1 (night). Materials that should glow more (or less)
+// at night are registered with their day and night self-glow, so the switch can fade
+// every one of them together (see setNightLook near the end of the file).
+let nightF = 0;
+const nightGlow = []; // [material, dayGlow, nightGlow]
+function glowAtNight(mat, day, night) {
+  if (!mat.emissiveMap && mat.map) mat.emissiveMap = mat.map;
+  if (mat.emissive.getHex() === 0) mat.emissive.set(mat.map ? 0xffffff : mat.color);
+  nightGlow.push([mat, day, night]);
+  mat.emissiveIntensity = day + (night - day) * nightF;
+  return mat;
+}
+
 // ── Materials ────────────────────────────────────────────────
 // Walls: white plaster. Each surface gets its own copy of the texture so the
 // pattern stays the same size (about 3 m per tile) whatever its size.
@@ -68,10 +82,10 @@ function makeWallMat(len, height) {
   map.anisotropy = maxAniso;
   map.needsUpdate = true;
   // A little self-glow lifts the walls to a clean white without blowing out the floor
-  return new THREE.MeshStandardMaterial({
+  return glowAtNight(new THREE.MeshStandardMaterial({
     color: 0xfffaf2, map, bumpMap: map, bumpScale: 0.35, roughness: 0.8, // warm white, soft sheen
     emissive: 0xfff4e6, emissiveMap: map, emissiveIntensity: 0.22,
-  });
+  }), 0.22, 0.012);
 }
 const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8f7f3, roughness: 0.9 });
 const brassMat = new THREE.MeshStandardMaterial({ color: 0xb8955e, metalness: 0.4, roughness: 0.45 });
@@ -86,7 +100,7 @@ floor.position.x = MID_X;
 floor.receiveShadow = true;
 scene.add(floor);
 
-const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(TOTAL_W, RD), new THREE.MeshStandardMaterial({ color: 0xf7f6f2, roughness: 1, emissive: 0xffffff, emissiveIntensity: 0.15 }));
+const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(TOTAL_W, RD), glowAtNight(new THREE.MeshStandardMaterial({ color: 0xf7f6f2, roughness: 1, emissive: 0xffffff, emissiveIntensity: 0.15 }), 0.15, 0));
 ceiling.rotation.x = Math.PI / 2;
 ceiling.position.set(MID_X, H, 0);
 scene.add(ceiling);
@@ -169,7 +183,7 @@ function addDoorwayWall(xMid) {
 const WIN_W = 1.7, WIN_BOTTOM = 0.5, WIN_TOP = H - 0.75, WIN_H = WIN_TOP - WIN_BOTTOM;
 const glassMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
 const poolMat = new THREE.MeshBasicMaterial({
-  map: makeLightPoolTexture(), color: 0xfff3dc, transparent: true, opacity: 0.3,
+  map: makeLightPoolTexture(), color: 0xe6eeff, transparent: true, opacity: 0.3, // cool daylight
   blending: THREE.AdditiveBlending, depthWrite: false,
 });
 
@@ -221,7 +235,8 @@ sun.shadow.radius = 4;
 scene.add(sun, sun.target);
 
 // General sky light so nothing goes too dark
-scene.add(new THREE.HemisphereLight(0xfffaf2, 0xd9cdb8, 1.25));
+const sky = new THREE.HemisphereLight(0xfffaf2, 0xd9cdb8, 1.25);
+scene.add(sky);
 
 // ── Benches ──────────────────────────────────────────────────
 const benchSeatMat = new THREE.MeshStandardMaterial({ color: 0xf5f4f0, roughness: 0.7 });
@@ -303,10 +318,14 @@ const PLAQUE_FOOTPRINT = PLAQUE_GAP + PLAQUE_W * PLAQUE_ZOOM; // wall space the 
 const plaqueCoreMat = new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.6 }); // dark edge, like the real thing
 const CANVAS_DEPTH = 0.045; // stretched canvas thickness
 const CANVAS_STANDOFF = 0.03; // gap between the canvas back and the wall (shadow + trim fit behind)
-const canvasEdgeMat = new THREE.MeshStandardMaterial({ color: 0xf7f5ef, roughness: 0.95 });
+const canvasEdgeMat = glowAtNight(new THREE.MeshStandardMaterial({ color: 0xf7f5ef, roughness: 0.95 }), 0, 0.2);
 const canvasShadowTex = makeSoftShadowTexture();
+// At night the paintings are lit only by the warm spots: a modest, warm-tinted lift
+// (enough to see them clearly, not so much that they look like they glow)
+const SPOT_TINT = 0xffe6c8, ART_NIGHT = 0.3;
+// warm, like halogen gallery spots (the window light is cooler)
 const spotPoolMat = new THREE.MeshBasicMaterial({
-  map: makeSpotPoolTexture(), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false,
+  map: makeSpotPoolTexture(), color: 0xffcf96, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false,
 });
 const ARTIST = galleryInfo.artist || '';
 // Plaque text is drawn onto a texture, so wait for the web font first (max 3 s)
@@ -324,7 +343,7 @@ const woodMat = (tone, seed) => {
   const map = makeWoodTexture(tone, seed);
   map.repeat.set(1 / 0.6, 1 / 0.6); // one texture tile per 60 cm of moulding
   map.anisotropy = maxAniso;
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.55 });
+  return glowAtNight(new THREE.MeshStandardMaterial({ map, roughness: 0.55 }), 0, 0.14);
 };
 const WOODS = {
   oak: woodMat('oak', 1),
@@ -332,8 +351,8 @@ const WOODS = {
   honey: woodMat('honey', 3),
   mahogany: woodMat('mahogany', 4),
 };
-const giltMat = new THREE.MeshStandardMaterial({ color: 0xcaa560, metalness: 0.75, roughness: 0.35 });
-const matBoardMat = new THREE.MeshStandardMaterial({ color: 0xf6f1e6, roughness: 0.95 });
+const giltMat = glowAtNight(new THREE.MeshStandardMaterial({ color: 0xcaa560, metalness: 0.75, roughness: 0.35 }), 0, 0.15);
+const matBoardMat = glowAtNight(new THREE.MeshStandardMaterial({ color: 0xf6f1e6, roughness: 0.95 }), 0, 0.24);
 const frameBackMat = new THREE.MeshStandardMaterial({ color: 0x2a2520, roughness: 1 });
 const MAT_W = 0.07;          // cream mat border around the paper
 const FRAME_STANDOFF = 0.03;
@@ -419,7 +438,7 @@ const fixtureTex = makeFixtureTexture();
 fixtureTex.anisotropy = maxAniso;
 const fixtureMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: fixtureTex, roughness: 0.6 });
 const fixtureRimMat = new THREE.MeshStandardMaterial({ color: 0x9a9893, roughness: 0.5 });
-const lensMat = new THREE.MeshBasicMaterial({ color: 0xfff1d6 }); // warm glow
+const lensMat = new THREE.MeshBasicMaterial({ color: 0xffd9a6 }); // warm glow
 const fixtureBody = new THREE.CylinderGeometry(0.1, 0.1, 0.4, 24);
 fixtureBody.rotateX(Math.PI / 2); // point along +z so lookAt() aims it
 fixtureBody.translate(0, 0, 0.11);
@@ -554,8 +573,9 @@ function hangArtwork(art, wall, t, maxW, maxH, bounds) {
   addSpotFixture(wall, t, group.position); // one spotlight on the ceiling track, aimed at it
 
   // Pool of light on the wall above/around the piece (a cheap stand-in for a spotlight)
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.4), spotPoolMat);
-  pool.position.set(0, 0.55, 0.021);
+  // big and centred just above the piece, so the whole painting sits inside the glow
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 4.4), spotPoolMat);
+  pool.position.set(0, 0.25, 0.021);
   pool.renderOrder = 1;
   group.add(pool);
 
@@ -599,7 +619,7 @@ function hangArtwork(art, wall, t, maxW, maxH, bounds) {
       const mat = new THREE.Mesh(new THREE.PlaneGeometry(w + 2 * MAT_W + 0.01, h + 2 * MAT_W + 0.01), matBoardMat);
       mat.position.z = FRAME_STANDOFF + 0.012;
       group.add(mat);
-      const paper = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.9, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.12 }));
+      const paper = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glowAtNight(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.9, emissive: SPOT_TINT, emissiveMap: texture, emissiveIntensity: 0.12 }), 0.12, ART_NIGHT));
       paper.position.z = FRAME_STANDOFF + 0.0145; // 2.5 mm proud of the mat, so they never fight
       group.add(paper);
       const frame = buildFrame(outerW, outerH, style);
@@ -608,7 +628,7 @@ function hangArtwork(art, wall, t, maxW, maxH, bounds) {
       target = back;
     } else {
       // Gallery-wrapped canvas: a thin box with the painting on the front and plain canvas edges
-      const front = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.12 });
+      const front = glowAtNight(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85, emissive: SPOT_TINT, emissiveMap: texture, emissiveIntensity: 0.12 }), 0.12, ART_NIGHT);
       // BoxGeometry faces: +x, -x, +y, -y, +z (front), -z (back)
       const canvas = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, CANVAS_DEPTH),
@@ -620,9 +640,10 @@ function hangArtwork(art, wall, t, maxW, maxH, bounds) {
     }
 
     // Brushed-metal plaque to the right, a little below the painting's center
-    const plaqueFace = new THREE.MeshStandardMaterial({ color: 0xe6e8eb, metalness: 0.15, roughness: 0.4 });
+    const plaqueFace = glowAtNight(new THREE.MeshStandardMaterial({ color: 0xe6e8eb, metalness: 0.15, roughness: 0.4 }), 0, 0.3);
     fontsReady.then(() => {
-      plaqueFace.map = makePlaqueTexture({ ...art, artist: art.artist || ARTIST }, maxAniso);
+      plaqueFace.map = plaqueFace.emissiveMap = makePlaqueTexture({ ...art, artist: art.artist || ARTIST }, maxAniso);
+      plaqueFace.emissive.set(0xffffff);
       plaqueFace.color.set(0xffffff);
       plaqueFace.needsUpdate = true;
     });
@@ -669,7 +690,7 @@ function hangArtwork(art, wall, t, maxW, maxH, bounds) {
 // Walk near one and a small pulsing ring appears over the book; click it for a
 // top-down view, click again to open it, then click/swipe to turn the pages.
 const PODIUM_W = 0.82, PODIUM_D = 0.62, PODIUM_H = 0.78; // low enough to see the paintings over it from the bench
-const podiumMat = new THREE.MeshStandardMaterial({ color: 0xf6f5f1, roughness: 0.85, emissive: 0xffffff, emissiveIntensity: 0.06 });
+const podiumMat = glowAtNight(new THREE.MeshStandardMaterial({ color: 0xf6f5f1, roughness: 0.85, emissive: 0xffffff, emissiveIntensity: 0.06 }), 0.06, 0.02);
 const podiums = [];
 // White ring with a soft grey shadow round it, so it shows up on the white podium
 const ringTex = (() => {
@@ -1477,28 +1498,62 @@ if (galleryInfo.instagram) {
   $('info-instagram').textContent = `@${handle}`;
   $('info-follow').classList.remove('hidden');
 }
-$('info-count').textContent = `${artworks.length} works on view` + (N > 1 ? ` across ${N} rooms` : '');
+// e.g. "26 paintings and 21 ink sketches on view across 3 rooms" (the sketches are the book pages)
+{
+  const sketches = books.reduce((n, b) => n + (b.pages?.length || 0), 0);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  $('info-count').textContent = plural(artworks.length, 'painting')
+    + (sketches ? ` and ${plural(sketches, 'ink sketch').replace(/sketchs$/, 'sketches')}` : '')
+    + ' on view' + (N > 1 ? ` across ${N} rooms` : '');
+}
 
 // ── Background music: starts when you enter (browsers only allow sound after a
 // click); the speaker button mutes / unmutes it, and the choice is remembered
 const music = createAmbientMusic();
-let musicOff = false;
-try { musicOff = localStorage.getItem('gallery-music') === 'off'; } catch { /* storage blocked */ }
-function showSound() {
-  const btn = $('btn-sound');
-  btn.classList.toggle('muted', music.muted);
-  btn.setAttribute('aria-pressed', String(music.muted));
-  btn.setAttribute('aria-label', music.muted ? 'Play music' : 'Mute music');
-  btn.title = music.muted ? 'Music off — click to play' : 'Music on — click to mute';
+// Music is on at the start of every visit; muting lasts for that visit
+const musicOff = false;
+// (the switch for it lives in the Settings panel)
+// state icons shown beside the settings
+const ICONS = {
+  soundOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>',
+  soundOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>',
+};
+const showSound = () => {
+  // each quick button shows what clicking it will do: playing → mute icon, muted → sound icon
+  $('q-music').innerHTML = music.muted ? ICONS.soundOn : ICONS.soundOff;
+  $('q-music').setAttribute('aria-label', music.muted ? 'Turn music on' : 'Mute music');
+  $('q-music').title = music.muted ? 'Turn music on' : 'Mute music';
+};
+function toggleMusic() {
+  music.start(); // (in case it hasn't started yet)
+  music.setMuted(!music.muted);
+  showSound();
 }
 music.setMuted(musicOff);
 showSound();
-$('btn-sound').addEventListener('click', () => {
-  music.start(); // (in case it hasn't started yet)
-  music.setMuted(!music.muted);
-  try { localStorage.setItem('gallery-music', music.muted ? 'off' : 'on'); } catch { /* storage blocked */ }
-  showSound();
-});
+$('q-music').addEventListener('click', toggleMusic);
+
+// ── Settings: which side the movement controls sit on (joystick / arrow pad) ──
+// Phones default to the left; computers keep the arrow pad on the right.
+let controlsSide = isTouch ? 'left' : 'right';
+try { controlsSide = localStorage.getItem('gallery-controls') || controlsSide; } catch { /* storage blocked */ }
+function applyControlsSide() {
+  document.body.classList.toggle('controls-left', controlsSide === 'left');
+  const other = controlsSide === 'left' ? 'right' : 'left'; // shows the side it will move them to
+  $('q-side').innerHTML = `<span class="side-letter">${other === 'left' ? 'L' : 'R'}</span>`;
+  $('q-side').title = `Move the controls to the ${other}`;
+  $('q-side').setAttribute('aria-label', `Move the controls to the ${other}`);
+  cardFor = null; // the phone details card re-positions itself
+}
+applyControlsSide();
+function setControlsSide(side) {
+  controlsSide = side;
+  try { localStorage.setItem('gallery-controls', controlsSide); } catch { /* storage blocked */ }
+  applyControlsSide();
+}
+$('q-side').addEventListener('click', () => setControlsSide(controlsSide === 'left' ? 'right' : 'left'));
 
 $('enter').addEventListener('click', () => {
   $('overlay').classList.add('hidden');
@@ -1519,6 +1574,22 @@ function openPanel(which) {
 const closePanel = () => $('panel-backdrop').classList.add('hidden');
 $('btn-info').addEventListener('click', () => openPanel('info'));
 $('btn-help').addEventListener('click', () => openPanel('help'));
+// the gear opens / closes the quick-toggle bubbles, the same on computers, tablets and
+// phones (clicking anywhere else, or Esc, also closes them)
+function setTrayOpen(open) {
+  $('settings-group').classList.toggle('open', open);
+  $('btn-settings').setAttribute('aria-expanded', String(open));
+}
+$('btn-settings').addEventListener('click', (e) => {
+  e.stopPropagation();
+  setTrayOpen(!$('settings-group').classList.contains('open'));
+});
+document.addEventListener('pointerdown', (e) => { if (!$('settings-group').contains(e.target)) setTrayOpen(false); });
+// with a mouse, hovering opens the bubbles and moving away closes them; a click on
+// the gear still toggles, so clicking it while they're open tucks them away
+$('settings-group').addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') setTrayOpen(true); });
+$('settings-group').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') setTrayOpen(false); });
+window.addEventListener('keydown', (e) => { if (e.code === 'Escape') setTrayOpen(false); });
 $('panel-close').addEventListener('click', closePanel);
 $('panel-backdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePanel(); });
 window.addEventListener('keydown', (e) => { if (e.code === 'Escape') closePanel(); });
@@ -1529,6 +1600,58 @@ $('btn-fullscreen').addEventListener('click', () => {
   else document.documentElement.requestFullscreen?.();
 });
 if (!document.documentElement.requestFullscreen) $('btn-fullscreen').classList.add('hidden'); // e.g. iPhone
+
+// ── Night mode ───────────────────────────────────────────────
+// The room goes dark: moonlight glows in the windows and falls in pale blue patches
+// on the floor, while the ceiling spotlights keep the paintings lit.
+const DAY = {
+  background: new THREE.Color(0xe9e8e4), sky: new THREE.Color(0xfffaf2), ground: new THREE.Color(0xd9cdb8),
+  sun: new THREE.Color(0xfff1dd), glass: new THREE.Color(0xffffff), floorLight: new THREE.Color(0xe6eeff), // cool daylight patches
+};
+const NIGHT = {
+  background: new THREE.Color(0x0c0f17), sky: new THREE.Color(0x8193bd), ground: new THREE.Color(0x231f1c),
+  sun: new THREE.Color(0xa8bbff), glass: new THREE.Color(0x7d93c6), floorLight: new THREE.Color(0x9cb3ff),
+};
+const lerpN = (a, b, f) => a + (b - a) * f;
+function setNightLook(f) {
+  nightF = f;
+  scene.background.lerpColors(DAY.background, NIGHT.background, f);
+  scene.environmentIntensity = lerpN(0.3, 0.04, f);
+  sky.color.lerpColors(DAY.sky, NIGHT.sky, f);
+  sky.groundColor.lerpColors(DAY.ground, NIGHT.ground, f);
+  sky.intensity = lerpN(1.25, 0.09, f);
+  sun.color.lerpColors(DAY.sun, NIGHT.sun, f);       // the sun becomes moonlight
+  sun.intensity = lerpN(1.05, 0.24, f);
+  glassMat.color.lerpColors(DAY.glass, NIGHT.glass, f); // windows: a soft moonlit blue
+  poolMat.color.lerpColors(DAY.floorLight, NIGHT.floorLight, f);
+  poolMat.opacity = lerpN(0.3, 0.22, f);
+  spotPoolMat.opacity = lerpN(0.5, 1, f);       // spotlight glow on the walls stands out
+  for (const [mat, day, night] of nightGlow) mat.emissiveIntensity = lerpN(day, night, f);
+  for (const p of podiums) p.book.setNight(f);
+}
+
+let nightTarget = 0;
+try { nightTarget = localStorage.getItem('gallery-night') === 'on' ? 1 : 0; } catch { /* storage blocked */ }
+setNightLook(nightTarget);
+const showNightButton = () => {
+  // shows the mode it will switch to: moon by day, sun at night
+  $('q-night').innerHTML = nightTarget === 1 ? ICONS.sun : ICONS.moon;
+  $('q-night').title = nightTarget === 1 ? 'Switch to day' : 'Switch to night';
+  $('q-night').setAttribute('aria-label', $('q-night').title);
+};
+showNightButton();
+function toggleNight() {
+  nightTarget = nightTarget ? 0 : 1;
+  try { localStorage.setItem('gallery-night', nightTarget ? 'on' : 'off'); } catch { /* storage blocked */ }
+  showNightButton();
+}
+$('q-night').addEventListener('click', toggleNight);
+// fade between the two over about a second and a half
+function updateNight(dt) {
+  if (nightF === nightTarget) return;
+  const step = dt / 1.4;
+  setNightLook(nightTarget > nightF ? Math.min(nightTarget, nightF + step) : Math.max(nightTarget, nightF - step));
+}
 
 // ── Loop ─────────────────────────────────────────────────────
 renderer.shadowMap.needsUpdate = true; // benches are placed; draw the sun's shadows once
@@ -1541,6 +1664,7 @@ renderer.setAnimationLoop(() => {
   for (const p of podiums) p.book.update();
   updateRings(dt);
   updatePlaques(dt);
+  updateNight(dt);
   renderer.render(scene, camera);
 });
 
