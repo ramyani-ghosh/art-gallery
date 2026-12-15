@@ -22,28 +22,25 @@
 
     <!-- Top-right menu -->
     <div id="menu">
-      <!-- Settings: clicking the gear (or hovering, on a computer) brings out the quick toggles -->
+      <button class="bubble" id="btn-info" aria-label="About this gallery" title="About">i</button>
+      <button class="bubble" id="btn-help" aria-label="Help" title="Help">?</button>
+      <!-- Settings (far right): click / tap the gear for quick switches — fullscreen, music,
+           day/night and which side the movement controls sit on -->
       <div id="settings-group">
         <div id="quick" role="group" aria-label="Quick settings">
+          <button class="bubble quick-btn" id="q-fs" aria-label="Fullscreen" title="Fullscreen"></button>
           <button class="bubble quick-btn" id="q-music" aria-label="Music" title="Music"></button>
           <button class="bubble quick-btn" id="q-night" aria-label="Night mode" title="Night mode"></button>
           <button class="bubble quick-btn" id="q-side" aria-label="Movement controls side" title="Movement controls side"></button>
         </div>
         <button class="bubble" id="btn-settings" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="quick">
-        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-        </svg>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </svg>
         </button>
       </div>
-      <button class="bubble" id="btn-fullscreen" aria-label="Fullscreen" title="Fullscreen">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-        </svg>
-      </button>
-      <button class="bubble" id="btn-info" aria-label="About this gallery" title="About">i</button>
-      <button class="bubble" id="btn-help" aria-label="Help" title="Help">?</button>
     </div>
 
     <!-- Info / help panel -->
@@ -69,7 +66,7 @@
             <tr><th>Walk somewhere</th><td>Click a spot on the floor</td></tr>
             <tr><th>View a painting up close</th><td>Click it (or its plaque). Walk or drag to step back.</td></tr>
             <tr><th>Next room</th><td>Walk through the doorway, or click the floor beyond it</td></tr>
-            <tr><th>Settings</th><td>Click the gear (or hover over it) for quick switches: music on/off, day/night, and which side the arrow buttons sit on</td></tr>
+            <tr><th>Settings</th><td>Click the gear (top right, or hover over it) for quick switches: fullscreen, music on/off, day/night, and which side the arrow buttons sit on</td></tr>
             <tr><th>Sit down</th><td>Look at a bench for a moment and click <b>Sit</b> (or click the bench). Walk or click <b>×</b> to stand up.</td></tr>
             <tr><th>Read a book</th><td>Click the book on the podium, then click it again to open it. Click the right or left page (or press <kbd>→</kbd> <kbd>←</kbd>) to turn. Click <b>×</b> or the floor to go back.</td></tr>
           </table>
@@ -80,7 +77,7 @@
             <tr><th>Walk somewhere</th><td>Tap a spot on the floor</td></tr>
             <tr><th>View a painting up close</th><td>Tap it. Its details appear below it. Walk or drag to step back.</td></tr>
             <tr><th>Next room</th><td>Walk through the doorway, or tap the floor beyond it</td></tr>
-            <tr><th>Settings</th><td>Tap the gear for quick switches: music on/off, day/night, and which side the joystick sits on</td></tr>
+            <tr><th>Settings</th><td>Tap the gear (top right) for quick switches: fullscreen, music on/off, day/night, and which side the joystick sits on</td></tr>
             <tr><th>Sit down</th><td>Look at a bench for a moment and tap <b>Sit</b> (or tap the bench). Use the joystick or tap <b>×</b> to stand up.</td></tr>
             <tr><th>Read a book</th><td>Tap the book on the podium, then tap it again to open it. Swipe or tap the right or left side to turn pages. Tap <b>×</b> or the floor to go back.</td></tr>
           </table>

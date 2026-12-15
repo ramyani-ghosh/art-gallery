@@ -1576,30 +1576,49 @@ $('btn-info').addEventListener('click', () => openPanel('info'));
 $('btn-help').addEventListener('click', () => openPanel('help'));
 // the gear opens / closes the quick-toggle bubbles, the same on computers, tablets and
 // phones (clicking anywhere else, or Esc, also closes them)
-function setTrayOpen(open) {
+// pinned: opened on purpose (a click / tap), so it stays open until clicked again;
+// a mouse just passing over opens it unpinned, and it closes when the mouse leaves
+let trayPinned = false;
+function setTrayOpen(open, pinned = false) {
+  trayPinned = open && pinned;
   $('settings-group').classList.toggle('open', open);
   $('btn-settings').setAttribute('aria-expanded', String(open));
 }
 $('btn-settings').addEventListener('click', (e) => {
   e.stopPropagation();
-  setTrayOpen(!$('settings-group').classList.contains('open'));
+  // first click opens it (or keeps a hover-opened tray open); the next click closes it
+  if (trayPinned) setTrayOpen(false);
+  else setTrayOpen(true, true);
 });
 document.addEventListener('pointerdown', (e) => { if (!$('settings-group').contains(e.target)) setTrayOpen(false); });
-// with a mouse, hovering opens the bubbles and moving away closes them; a click on
-// the gear still toggles, so clicking it while they're open tucks them away
-$('settings-group').addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') setTrayOpen(true); });
-$('settings-group').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') setTrayOpen(false); });
 window.addEventListener('keydown', (e) => { if (e.code === 'Escape') setTrayOpen(false); });
+$('settings-group').addEventListener('pointerenter', (e) => {
+  if (e.pointerType === 'mouse' && !$('settings-group').classList.contains('open')) setTrayOpen(true);
+});
+$('settings-group').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !trayPinned) setTrayOpen(false); });
 $('panel-close').addEventListener('click', closePanel);
 $('panel-backdrop').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePanel(); });
 window.addEventListener('keydown', (e) => { if (e.code === 'Escape') closePanel(); });
 
 
-$('btn-fullscreen').addEventListener('click', () => {
+// Fullscreen (one of the quick switches): shows what a click will do — expand or shrink back
+const FS_ICONS = {
+  enter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  exit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
+};
+function showFullscreen() {
+  const on = !!document.fullscreenElement;
+  $('q-fs').innerHTML = on ? FS_ICONS.exit : FS_ICONS.enter;
+  $('q-fs').title = on ? 'Exit fullscreen' : 'Fullscreen';
+  $('q-fs').setAttribute('aria-label', $('q-fs').title);
+}
+showFullscreen();
+document.addEventListener('fullscreenchange', showFullscreen);
+$('q-fs').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen?.();
 });
-if (!document.documentElement.requestFullscreen) $('btn-fullscreen').classList.add('hidden'); // e.g. iPhone
+if (!document.documentElement.requestFullscreen) $('q-fs').classList.add('hidden'); // e.g. iPhone
 
 // ── Night mode ───────────────────────────────────────────────
 // The room goes dark: moonlight glows in the windows and falls in pale blue patches
